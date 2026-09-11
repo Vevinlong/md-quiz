@@ -47,6 +47,7 @@
                         x-show="attemptProcessSuspect()"
                         class="assignment-badge border-amber-300 bg-amber-50 text-amber-700"
                       >过程可疑</span>
+                      <span :class="attemptReviewStatusBadgeClass()" x-text="attemptReviewStatusLabel()"></span>
                       <span
                         x-show="canToggleAssignmentHandling(attemptDetail.quiz_paper)"
                         :class="assignmentHandlingBadgeClass(attemptDetail.quiz_paper)"
@@ -281,6 +282,25 @@
               </div>
 
               <div class="admin-sticky-aside__body">
+                <div class="mt-5 rounded-[1.1rem] border border-blue-100 bg-blue-50/70 px-4 py-3">
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="text-[12px] font-semibold uppercase tracking-[0.18em] text-blue-700">复核状态</div>
+                    <span :class="attemptReviewStatusBadgeClass()" x-text="attemptReviewStatusLabel()"></span>
+                  </div>
+                  <select
+                    :value="attemptReviewStatus()"
+                    @change="setAttemptReviewStatus($event.target.value)"
+                    :disabled="!canSetAssignmentReviewStatus(attemptDetail.quiz_paper)"
+                    aria-label="复核状态"
+                    class="mt-3 w-full rounded-lg border border-blue-100 bg-white px-3 py-2 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-300 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <option value="" disabled>未标记</option>
+                    <template x-for="option in reviewStatusOptions()" :key="option.key">
+                      <option :value="option.key" x-text="option.label"></option>
+                    </template>
+                  </select>
+                  <div x-show="attemptReviewStatusMeta()" class="mt-2 text-[11px] text-slate-500" x-text="attemptReviewStatusMeta()"></div>
+                </div>
                 <div class="mt-5 grid gap-3">
                   <div class="grid gap-3 sm:grid-cols-2">
                     <div x-show="attemptEvaluationShowScore()" class="rounded-[1.1rem] border border-blue-100 bg-blue-50/55 px-4 py-3">

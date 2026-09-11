@@ -400,6 +400,47 @@ export function createAdminAssignmentsModule() {
       return this.attemptReviewAnswers().some((question) => this.attemptReviewProcessFlagged(question));
     },
 
+    attemptReviewStatus() {
+      return String(this.attemptDetail?.quiz_paper?.review_status || "").trim();
+    },
+
+    attemptReviewStatusLabel() {
+      return this.assignmentReviewStatusLabel(this.attemptDetail?.quiz_paper || {});
+    },
+
+    attemptReviewStatusBadgeClass() {
+      return this.assignmentReviewStatusBadgeClass(this.attemptDetail?.quiz_paper || {});
+    },
+
+    attemptReviewStatusMeta() {
+      const updatedAt = String(this.attemptDetail?.quiz_paper?.review_status_updated_at || "").trim();
+      const updatedBy = String(this.attemptDetail?.quiz_paper?.review_status_updated_by || "").trim();
+      if (!updatedAt && !updatedBy) return "";
+      const parts = [];
+      if (updatedBy) parts.push(updatedBy);
+      if (updatedAt) {
+        const displayTime = this.formatDateTime(updatedAt);
+        if (displayTime) parts.push(displayTime);
+      }
+      return parts.join(" · ");
+    },
+
+    async setAttemptReviewStatus(status) {
+      const item = this.attemptDetail?.quiz_paper;
+      const token = String(item?.token || "").trim();
+      if (!token || !this.canSetAssignmentReviewStatus(item)) return;
+      const result = await this.api(`/api/admin/assignments/${encodeURIComponent(token)}/review-status`, {
+        method: "POST",
+        body: JSON.stringify({ status: String(status || "").trim() }),
+        headers: { "Content-Type": "application/json" },
+      });
+      const updatedItem = result?.item;
+      if (updatedItem && typeof updatedItem === "object") {
+        this.applyAssignmentItemUpdate(updatedItem);
+        this.showNotice(`已标记：${this.assignmentReviewStatusLabel(updatedItem)}`);
+      }
+    },
+
     attemptProcessSummary() {
       const toCount = (value) => {
         const count = Number(value || 0);
