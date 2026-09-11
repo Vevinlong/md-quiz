@@ -363,20 +363,22 @@
             <div class="overflow-auto">
               <table class="min-w-full table-fixed divide-y divide-slate-200 text-sm">
                 <colgroup>
-                  <col class="w-[24%]" />
+                  <col class="w-[22%]" />
                   <col class="w-[8%]" />
-                  <col class="w-[10%]" />
-                  <col class="w-[10%]" />
-                  <col class="w-[15%]" />
-                  <col class="w-[15%]" />
-                  <col class="w-[10%]" />
+                  <col class="w-[9%]" />
+                  <col class="w-[9%]" />
+                  <col class="w-[13%]" />
+                  <col class="w-[13%]" />
                   <col class="w-[8%]" />
+                  <col class="w-[6%]" />
+                  <col class="w-[12%]" />
                 </colgroup>
                 <thead class="bg-slate-50/90">
                   <tr class="text-left text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
                     <th class="px-4 py-3">候选人</th>
                     <th class="px-4 py-3">版本</th>
                     <th class="px-4 py-3">状态</th>
+                    <th class="px-4 py-3">复核</th>
                     <th class="px-4 py-3">来源</th>
                     <th class="px-4 py-3">开始时间</th>
                     <th class="px-4 py-3">完成时间</th>
@@ -398,6 +400,9 @@
                         <span :class="quizAnalyticsStatusBadgeClass(item)" x-text="item.status_label"></span>
                       </td>
                       <td class="px-4 py-3 whitespace-nowrap">
+                        <span :class="quizAnalyticsReviewStatusBadgeClass(item)" x-text="quizAnalyticsReviewStatusLabel(item)"></span>
+                      </td>
+                      <td class="px-4 py-3 whitespace-nowrap">
                         <span :class="quizAnalyticsSourceBadgeClass(item)" x-text="item.source_label"></span>
                       </td>
                       <td class="px-4 py-3 font-mono text-[11px] leading-5 text-slate-500" x-text="item.entered_at_display || '-'"></td>
@@ -406,6 +411,18 @@
                         <span :class="quizAnalyticsResultBadgeClass(item)" x-text="quizAnalyticsResultDisplay(item)"></span>
                       </td>
                       <td class="px-4 py-3 text-right whitespace-nowrap">
+                        <select
+                          @change="setQuizAnalyticsReviewStatus(item, $event.target.value)"
+                          :value="item.review_status || ''"
+                          :disabled="item.status !== 'finished'"
+                          aria-label="复核状态"
+                          class="mb-1.5 block w-full rounded-lg border border-blue-100 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 outline-none transition focus:border-blue-300 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          <option value="" disabled>未标记</option>
+                          <template x-for="option in quizAnalyticsReviewStatusOptions()" :key="option.key">
+                            <option :value="option.key" x-text="option.label"></option>
+                          </template>
+                        </select>
                         <button
                           type="button"
                           @click="go(item.detail_url)"

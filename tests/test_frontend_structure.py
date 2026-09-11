@@ -90,6 +90,28 @@ def test_admin_assignments_module_uses_page_query_param() -> None:
     assert "target === \"quiz\" && (this.assignmentForm.quiz_key" not in source
 
 
+def test_admin_review_status_ui_contract() -> None:
+    assignments_page = (ROOT / "static" / "admin" / "pages" / "assignments.html").read_text(encoding="utf-8")
+    assignments_js = (ROOT / "static" / "admin" / "modules" / "pages" / "assignments.js").read_text(encoding="utf-8")
+    attempt_page = (ROOT / "static" / "admin" / "pages" / "attempt-detail.html").read_text(encoding="utf-8")
+    analytics_page = (ROOT / "static" / "admin" / "pages" / "quiz-analytics.html").read_text(encoding="utf-8")
+    analytics_js = (ROOT / "static" / "admin" / "modules" / "pages" / "quiz-analytics.js").read_text(encoding="utf-8")
+    constants = (ROOT / "static" / "admin" / "modules" / "constants.js").read_text(encoding="utf-8")
+
+    assert "ASSIGNMENT_REVIEW_STATUS_OPTIONS" in constants
+    assert "笔试淘汰" in constants
+    assert "面试通过" in constants
+    assert "setAssignmentReviewStatus" in assignments_js
+    assert "setAssignmentReviewStatusFilter" in assignments_js
+    assert "review-status" in assignments_js
+    assert "filters.assignments.review_status" in assignments_page
+    assert "assignmentReviewStatusBadgeClass(item)" in assignments_page
+    assert "attemptReviewStatusBadgeClass()" in attempt_page
+    assert "setAttemptReviewStatus" in attempt_page
+    assert "quizAnalyticsReviewStatusBadgeClass(item)" in analytics_page
+    assert "setQuizAnalyticsReviewStatus" in analytics_js
+
+
 def test_admin_logs_page_supports_time_range_display() -> None:
     source = (ROOT / "static" / "admin" / "pages" / "logs.html").read_text(encoding="utf-8")
 

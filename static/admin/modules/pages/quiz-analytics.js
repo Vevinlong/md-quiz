@@ -1,3 +1,5 @@
+import { ASSIGNMENT_REVIEW_STATUS_LABELS, ASSIGNMENT_REVIEW_STATUS_OPTIONS } from "../constants.js";
+
 const QUIZ_ANALYTICS_WINDOW_OPTIONS = [
   { key: "week", label: "周" },
   { key: "month", label: "月" },
@@ -88,6 +90,59 @@ export function createAdminQuizAnalyticsModule() {
         return QUIZ_ANALYTICS_LIST_SORT_OPTIONS.filter((option) => option.key !== "score");
       }
       return QUIZ_ANALYTICS_LIST_SORT_OPTIONS;
+    },
+
+    quizAnalyticsReviewStatusOptions() {
+      return ASSIGNMENT_REVIEW_STATUS_OPTIONS;
+    },
+
+    quizAnalyticsReviewStatusLabel(item) {
+      return ASSIGNMENT_REVIEW_STATUS_LABELS[String(item?.review_status || "").trim()] || "未标记";
+    },
+
+    quizAnalyticsReviewStatusBadgeClass(item) {
+      const key = String(item?.review_status || "").trim();
+      const classes = ["inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold"];
+      if (key === "written_eliminated") {
+        classes.push("border-rose-200 bg-rose-50 text-rose-700");
+      } else if (key === "interview_passed") {
+        classes.push("border-emerald-200 bg-emerald-50 text-emerald-700");
+      } else if (key.endsWith("_invited")) {
+        classes.push("border-blue-200 bg-blue-50 text-blue-700");
+      } else if (key.endsWith("_eliminated")) {
+        classes.push("border-amber-200 bg-amber-50 text-amber-700");
+      } else {
+        classes.push("border-slate-200 bg-slate-50 text-slate-600");
+      }
+      return classes.join(" ");
+    },
+
+    async setQuizAnalyticsReviewStatus(item, status) {
+      const token = String(item?.token || "").trim();
+      const nextStatus = String(status || "").trim();
+      if (!token || !nextStatus || String(item?.status || "").trim() !== "finished") return;
+      const result = await this.api(`/api/admin/assignments/${encodeURIComponent(token)}/review-status`, {
+        method: "POST",
+        body: JSON.stringify({ status: nextStatus }),
+        headers: { "Content-Type": "application/json" },
+      });
+      const updatedItem = result?.item;
+      if (!updatedItem || typeof updatedItem !== "object") return;
+      const items = Array.isArray(this.quizAnalyticsDetail?.items) ? this.quizAnalyticsDetail.items : [];
+      this.quizAnalyticsDetail = {
+        ...(this.quizAnalyticsDetail || {}),
+        items: items.map((current) => {
+          if (String(current?.token || "").trim() !== token) return current;
+          return {
+            ...current,
+            review_status: updatedItem.review_status || "",
+            review_status_label: updatedItem.review_status_label || "未标记",
+            review_status_updated_at: updatedItem.review_status_updated_at || "",
+            review_status_updated_by: updatedItem.review_status_updated_by || "",
+          };
+        }),
+      };
+      this.showNotice(`已标记：${this.quizAnalyticsReviewStatusLabel(updatedItem)}`);
     },
 
     quizAnalyticsAvailableVersions() {
