@@ -3416,6 +3416,9 @@ def get_quiz_paper_by_token(token: str) -> dict[str, Any] | None:
     handled_by,
     score,
     created_at,
+    review_status,
+    review_status_updated_at,
+    review_status_updated_by,
     updated_at
  FROM quiz_paper
  WHERE token=%s
@@ -3455,6 +3458,9 @@ def get_quiz_paper_admin_detail_by_token(token: str) -> dict[str, Any] | None:
     ep.finished_at,
     ep.handled_at,
     ep.handled_by,
+    ep.review_status,
+    ep.review_status_updated_at,
+    ep.review_status_updated_by,
     ep.score,
     ep.created_at
  FROM quiz_paper ep
@@ -3488,6 +3494,21 @@ def set_quiz_paper_handling(token: str, *, handled: bool, handled_by: str = "") 
     with conn_scope() as conn:
         with conn.cursor() as cur:
             cur.execute(sql, (bool(handled), bool(handled), str(handled_by or "").strip(), str(token or "")))
+
+
+def set_quiz_paper_review_status(token: str, *, status: str, updated_by: str = "") -> None:
+    sql = """
+ UPDATE quiz_paper
+ SET
+   review_status=%s,
+   review_status_updated_at=NOW(),
+   review_status_updated_by=%s,
+   updated_at=NOW()
+ WHERE token=%s
+ """
+    with conn_scope() as conn:
+        with conn.cursor() as cur:
+            cur.execute(sql, (str(status or "").strip(), str(updated_by or "").strip(), str(token or "")))
 
 
 def set_quiz_paper_entered_at(token: str, entered_at) -> None:
@@ -3597,6 +3618,7 @@ def _append_quiz_paper_filters(
     quiz_key: str | None = None,
     status_filter: str | None = None,
     handled_filter: str | None = None,
+    review_status_filter: str | None = None,
     invite_start_from: str | None = None,
     invite_start_to: str | None = None,
     invite_end_from: str | None = None,
@@ -3633,6 +3655,12 @@ def _append_quiz_paper_filters(
     elif handled_key == "handled":
         where.append("ep.status = 'finished'::quiz_paper_status")
         where.append("ep.handled_at IS NOT NULL")
+    review_key = str(review_status_filter or "").strip()
+    if review_key == "unmarked":
+        where.append("(ep.review_status IS NULL OR ep.review_status = '')")
+    elif review_key:
+        where.append("ep.review_status = %s")
+        params.append(review_key)
     if invite_start_from:
         where.append("ep.invite_start_date >= %s::date")
         params.append(str(invite_start_from).strip())
@@ -3681,6 +3709,7 @@ def list_quiz_papers(
     quiz_key: str | None = None,
     status_filter: str | None = None,
     handled_filter: str | None = None,
+    review_status_filter: str | None = None,
     invite_start_from: str | None = None,
     invite_start_to: str | None = None,
     invite_end_from: str | None = None,
@@ -3707,10 +3736,13 @@ def list_quiz_papers(
      ep.status,
      ep.entered_at,
      ep.finished_at,
-     ep.handled_at,
-     ep.handled_by,
-     ep.score,
-     ep.created_at
+    ep.handled_at,
+    ep.handled_by,
+    ep.review_status,
+    ep.review_status_updated_at,
+    ep.review_status_updated_by,
+    ep.score,
+    ep.created_at
   FROM quiz_paper ep
   JOIN candidate c ON c.id = ep.candidate_id
   """
@@ -3723,6 +3755,7 @@ def list_quiz_papers(
         quiz_key=quiz_key,
         status_filter=status_filter,
         handled_filter=handled_filter,
+        review_status_filter=review_status_filter,
         invite_start_from=invite_start_from,
         invite_start_to=invite_start_to,
         invite_end_from=invite_end_from,
@@ -4717,6 +4750,7 @@ def count_quiz_papers(
     quiz_key: str | None = None,
     status_filter: str | None = None,
     handled_filter: str | None = None,
+    review_status_filter: str | None = None,
     invite_start_from: str | None = None,
     invite_start_to: str | None = None,
     invite_end_from: str | None = None,
@@ -4739,6 +4773,7 @@ def count_quiz_papers(
         quiz_key=quiz_key,
         status_filter=status_filter,
         handled_filter=handled_filter,
+        review_status_filter=review_status_filter,
         invite_start_from=invite_start_from,
         invite_start_to=invite_start_to,
         invite_end_from=invite_end_from,
@@ -4761,6 +4796,7 @@ def count_unhandled_finished_quiz_papers(
     quiz_key: str | None = None,
     status_filter: str | None = None,
     handled_filter: str | None = None,
+    review_status_filter: str | None = None,
     invite_start_from: str | None = None,
     invite_start_to: str | None = None,
     invite_end_from: str | None = None,
@@ -4782,6 +4818,7 @@ def count_unhandled_finished_quiz_papers(
         quiz_key=quiz_key,
         status_filter=status_filter,
         handled_filter=handled_filter,
+        review_status_filter=review_status_filter,
         invite_start_from=invite_start_from,
         invite_start_to=invite_start_to,
         invite_end_from=invite_end_from,
@@ -4880,6 +4917,9 @@ def list_quiz_paper_analytics_rows(
     ep.token,
     ep.source_kind,
     ep.status,
+    ep.review_status,
+    ep.review_status_updated_at,
+    ep.review_status_updated_by,
     ep.entered_at,
     ep.finished_at,
     ep.score,
@@ -4975,6 +5015,19 @@ def _migrate_001_admin_user():
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS idx_admin_user_role ON admin_user(role);
+    """
+    with conn_scope() as conn:
+        with conn.cursor() as cur:
+            cur.execute(ddl)
+
+
+@_register_migration(2, "quiz_paper review status")
+def _migrate_002_quiz_paper_review_status():
+    ddl = """
+    ALTER TABLE quiz_paper ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT '';
+    ALTER TABLE quiz_paper ADD COLUMN IF NOT EXISTS review_status_updated_at TIMESTAMPTZ NULL;
+    ALTER TABLE quiz_paper ADD COLUMN IF NOT EXISTS review_status_updated_by TEXT NULL;
+    CREATE INDEX IF NOT EXISTS idx_quiz_paper_review_status ON quiz_paper(review_status);
     """
     with conn_scope() as conn:
         with conn.cursor() as cur:
