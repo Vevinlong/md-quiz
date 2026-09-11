@@ -65,7 +65,7 @@ filters: {
   quizAnalytics: { q: "", start_date: "", end_date: "" },
   candidates: { q: "" },
   jobDescriptions: { q: "", status: "" },
-  assignments: { q: "", status: "", handled: "", quiz_key: "", start_from: sixDaysAgoYmd, end_to: todayYmd },
+  assignments: { q: "", status: "", handled: "", review_status: "", quiz_key: "", start_from: sixDaysAgoYmd, end_to: todayYmd },
 },
 syncForm: { repoUrl: "" },
 repoBinding: {},

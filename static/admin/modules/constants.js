@@ -1,5 +1,18 @@
 export const LOG_TREND_WINDOW_DAYS = 30;
 export const ADMIN_COMPACT_BREAKPOINT_QUERY = "(max-width: 1279px)";
+export const ASSIGNMENT_REVIEW_STATUS_OPTIONS = [
+  { key: "written_eliminated", label: "笔试淘汰" },
+  { key: "first_interview_invited", label: "约一面" },
+  { key: "second_interview_invited", label: "约二面" },
+  { key: "final_interview_invited", label: "约终面" },
+  { key: "first_round_eliminated", label: "一面淘汰" },
+  { key: "second_round_eliminated", label: "二面淘汰" },
+  { key: "final_round_eliminated", label: "终面淘汰" },
+  { key: "interview_passed", label: "面试通过" },
+];
+export const ASSIGNMENT_REVIEW_STATUS_LABELS = Object.fromEntries(
+  ASSIGNMENT_REVIEW_STATUS_OPTIONS.map((item) => [item.key, item.label]),
+);
 export const MCP_CAPABILITY_GROUPS = [
   {
     key: "system",

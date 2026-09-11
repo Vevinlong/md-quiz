@@ -1,5 +1,11 @@
+import { ASSIGNMENT_REVIEW_STATUS_LABELS, ASSIGNMENT_REVIEW_STATUS_OPTIONS } from "../constants.js";
+
 export function createAdminAssignmentsModule() {
   return {
+    reviewStatusOptions() {
+      return ASSIGNMENT_REVIEW_STATUS_OPTIONS;
+    },
+
     normalizeAssignmentQuizKeys(value = null) {
       const raw = Array.isArray(value) ? value : [];
       const out = [];
@@ -722,6 +728,48 @@ export function createAdminAssignmentsModule() {
       return parts.join(" · ");
     },
 
+    assignmentReviewStatusLabel(item) {
+      return ASSIGNMENT_REVIEW_STATUS_LABELS[String(item?.review_status || "").trim()] || "未标记";
+    },
+
+    assignmentReviewStatusBadgeClass(item) {
+      const key = String(item?.review_status || "").trim();
+      const classes = ["inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold"];
+      if (key === "written_eliminated") {
+        classes.push("border-rose-200 bg-rose-50 text-rose-700");
+      } else if (key === "interview_passed") {
+        classes.push("border-emerald-200 bg-emerald-50 text-emerald-700");
+      } else if (key.endsWith("_invited")) {
+        classes.push("border-blue-200 bg-blue-50 text-blue-700");
+      } else if (key.endsWith("_eliminated")) {
+        classes.push("border-amber-200 bg-amber-50 text-amber-700");
+      } else {
+        classes.push("border-slate-200 bg-slate-50 text-slate-600");
+      }
+      return classes.join(" ");
+    },
+
+    canSetAssignmentReviewStatus(item) {
+      return String(item?.status || "").trim() === "finished";
+    },
+
+    async setAssignmentReviewStatus(item, status) {
+      const token = String(item?.token || "").trim();
+      if (!token || !this.canSetAssignmentReviewStatus(item)) return;
+      const nextStatus = String(status || "").trim();
+      if (!nextStatus) return;
+      const result = await this.api(`/api/admin/assignments/${encodeURIComponent(token)}/review-status`, {
+        method: "POST",
+        body: JSON.stringify({ status: nextStatus }),
+        headers: { "Content-Type": "application/json" },
+      });
+      const updatedItem = result?.item;
+      if (updatedItem && typeof updatedItem === "object") {
+        this.applyAssignmentItemUpdate(updatedItem);
+        this.showNotice(`已标记：${this.assignmentReviewStatusLabel(updatedItem)}`);
+      }
+    },
+
     assignmentQuizKey(item) {
       return String(item?.quiz_key || "").trim();
     },
@@ -966,11 +1014,18 @@ export function createAdminAssignmentsModule() {
       return this.reloadAssignmentsFromFirstPage();
     },
 
+    setAssignmentReviewStatusFilter(value) {
+      const key = String(value || "").trim();
+      this.filters.assignments.review_status = key === "unmarked" || ASSIGNMENT_REVIEW_STATUS_LABELS[key] ? key : "";
+      return this.reloadAssignmentsFromFirstPage();
+    },
+
     resetAssignmentFilters() {
       Object.assign(this.filters.assignments, {
         q: "",
         status: "",
         handled: "",
+        review_status: "",
         quiz_key: "",
         start_from: "",
         end_to: "",
@@ -1102,6 +1157,7 @@ export function createAdminAssignmentsModule() {
       if (this.filters.assignments.q) query.set("q", this.filters.assignments.q);
       if (this.filters.assignments.status) query.set("status", this.filters.assignments.status);
       if (this.filters.assignments.handled) query.set("handled", this.filters.assignments.handled);
+      if (this.filters.assignments.review_status) query.set("review_status", this.filters.assignments.review_status);
       if (this.filters.assignments.quiz_key) query.set("quiz_key", this.filters.assignments.quiz_key);
       if (this.filters.assignments.start_from) query.set("start_from", this.filters.assignments.start_from);
       if (this.filters.assignments.end_to) query.set("end_to", this.filters.assignments.end_to);
