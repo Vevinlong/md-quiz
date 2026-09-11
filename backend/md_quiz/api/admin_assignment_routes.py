@@ -46,6 +46,7 @@ def get_assignments(
     q: str = "",
     assignment_status: str = Query("", alias="status"),
     handled: str = "",
+    review_status: str = "",
     quiz_key: str = "",
     start_from: str = "",
     start_to: str = "",
@@ -66,6 +67,8 @@ def get_assignments(
     handled_filter = str(handled or "").strip().lower()
     if handled_filter not in {"handled", "unhandled"}:
         handled_filter = ""
+    raw_review_status = str(review_status or "").strip()
+    review_status_filter = "unmarked" if raw_review_status == "unmarked" else shared._normalize_review_status(raw_review_status) or None
     quiz_key_filter = str(quiz_key or "").strip() or None
     include_unstarted_direct = (
         status_filter in {"", "invited", "verified", "expired"}
@@ -77,6 +80,7 @@ def get_assignments(
         quiz_key=quiz_key_filter,
         status_filter=status_filter or None,
         handled_filter=handled_filter or None,
+        review_status_filter=review_status_filter,
         answer_from=answer_from,
         answer_to=answer_to,
         include_unstarted_direct=include_unstarted_direct,
@@ -86,6 +90,7 @@ def get_assignments(
         quiz_key=quiz_key_filter,
         status_filter=status_filter or None,
         handled_filter=handled_filter or None,
+        review_status_filter=review_status_filter,
         answer_from=answer_from,
         answer_to=answer_to,
     )
@@ -97,6 +102,7 @@ def get_assignments(
         quiz_key=quiz_key_filter,
         status_filter=status_filter or None,
         handled_filter=handled_filter or None,
+        review_status_filter=review_status_filter,
         answer_from=answer_from,
         answer_to=answer_to,
         include_unstarted_direct=include_unstarted_direct,
@@ -116,6 +122,7 @@ def get_assignments(
             "q": str(q or "").strip(),
             "status": status_filter,
             "handled": handled_filter,
+            "review_status": review_status_filter or "",
             "quiz_key": str(quiz_key_filter or ""),
             "start_from": start_from,
             "start_to": start_to,
@@ -318,6 +325,32 @@ def set_assignment_handling(token: str, payload: shared.AssignmentHandlingPayloa
         token,
         handled=bool(payload.handled),
         handled_by=admin_username,
+    )
+    row = shared.deps.get_quiz_paper_admin_detail_by_token(token)
+    if not row:
+        raise shared.HTTPException(status_code=404, detail="答题记录不存在")
+    return {
+        "item": shared._serialize_assignment_row(row, request=request),
+    }
+
+
+@router.post("/assignments/{token}/review-status")
+def set_assignment_review_status(token: str, payload: shared.AssignmentReviewStatusPayload, request: Request):
+    shared._require_admin(request)
+    quiz_paper = shared.deps.get_quiz_paper_by_token(token)
+    if not quiz_paper:
+        raise shared.HTTPException(status_code=404, detail="答题记录不存在")
+    status_key = shared.validation_helpers._normalize_exam_status(str(quiz_paper.get("status") or "").strip())
+    if status_key != "finished":
+        raise shared.HTTPException(status_code=409, detail="只有已判卷完成的记录才能标记复核状态")
+    review_status = shared._normalize_review_status(payload.status)
+    if not review_status:
+        raise shared.HTTPException(status_code=400, detail="复核状态无效")
+    admin_username = str(request.session.get("admin_username") or "").strip() or "admin"
+    shared.deps.set_quiz_paper_review_status(
+        token,
+        status=review_status,
+        updated_by=admin_username,
     )
     row = shared.deps.get_quiz_paper_admin_detail_by_token(token)
     if not row:

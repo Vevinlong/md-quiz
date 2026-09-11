@@ -122,6 +122,10 @@ class AssignmentHandlingPayload(BaseModel):
     handled: bool
 
 
+class AssignmentReviewStatusPayload(BaseModel):
+    status: str
+
+
 def _require_admin(request: Request) -> None:
     if not request.session.get("admin_logged_in"):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="需要先登录后台")
@@ -143,6 +147,27 @@ def _status_label(status_key: str) -> str:
         "expired": "失效",
     }
     return mapping.get(str(status_key or "").strip(), "未知")
+
+
+REVIEW_STATUS_OPTIONS = [
+    {"key": "written_eliminated", "label": "笔试淘汰"},
+    {"key": "first_interview_invited", "label": "约一面"},
+    {"key": "second_interview_invited", "label": "约二面"},
+    {"key": "final_interview_invited", "label": "约终面"},
+    {"key": "first_round_eliminated", "label": "一面淘汰"},
+    {"key": "second_round_eliminated", "label": "二面淘汰"},
+    {"key": "final_round_eliminated", "label": "终面淘汰"},
+    {"key": "interview_passed", "label": "面试通过"},
+]
+REVIEW_STATUS_LABELS = {item["key"]: item["label"] for item in REVIEW_STATUS_OPTIONS}
+
+
+def _normalize_review_status(value: str) -> str:
+    return str(value or "").strip() if str(value or "").strip() in REVIEW_STATUS_LABELS else ""
+
+
+def _review_status_label(value: str) -> str:
+    return REVIEW_STATUS_LABELS.get(str(value or "").strip(), "未标记")
 
 
 def _source_label(source_kind: str) -> str:
@@ -1310,6 +1335,7 @@ def _serialize_assignment_row(row: dict[str, Any], *, request: Request) -> dict[
         ignore_timing = bool((assignment or row).get("ignore_timing"))
     handled_at = _iso_or_empty(row.get("handled_at"))
     handled_by = str(row.get("handled_by") or "").strip()
+    review_status = str(row.get("review_status") or "").strip()
     needs_attention = bool(status_key == "finished" and not handled_at)
     ai_flavor_suspect = _compute_ai_flavor_suspect(grading)
     process_suspect = _process_suspect(
@@ -1344,6 +1370,10 @@ def _serialize_assignment_row(row: dict[str, Any], *, request: Request) -> dict[
         **answer_time,
         "handled_at": handled_at,
         "handled_by": handled_by,
+        "review_status": review_status,
+        "review_status_label": _review_status_label(review_status),
+        "review_status_updated_at": _iso_or_empty(row.get("review_status_updated_at")),
+        "review_status_updated_by": str(row.get("review_status_updated_by") or "").strip(),
         "needs_attention": needs_attention,
         "ai_flavor_suspect": ai_flavor_suspect,
         "process_suspect": process_suspect,
@@ -1653,6 +1683,7 @@ def _serialize_quiz_analytics_item(
 ) -> dict[str, Any]:
     archive = row.get("archive") if isinstance(row.get("archive"), dict) else {}
     status_key = validation_helpers._normalize_exam_status(str(row.get("status") or "").strip())
+    review_status = str(row.get("review_status") or "").strip()
     candidate_id = int(row.get("candidate_id") or 0)
     candidate_name = str(row.get("name") or "").strip()
     if _looks_deleted_marker(candidate_name) or not candidate_name:
@@ -1667,6 +1698,10 @@ def _serialize_quiz_analytics_item(
         "token": str(row.get("token") or "").strip(),
         "status": status_key,
         "status_label": _status_label(status_key),
+        "review_status": review_status,
+        "review_status_label": _review_status_label(review_status),
+        "review_status_updated_at": _iso_or_empty(row.get("review_status_updated_at")),
+        "review_status_updated_by": str(row.get("review_status_updated_by") or "").strip(),
         "source_kind": str(row.get("source_kind") or "").strip() or "direct",
         "source_label": _source_label(str(row.get("source_kind") or "").strip()),
         "quiz_version_id": quiz_version_id,

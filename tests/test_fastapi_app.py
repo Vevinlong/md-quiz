@@ -2820,6 +2820,67 @@ def test_admin_assignments_list_supports_status_handling_and_quiz_filters(monkey
     assert [item["token"] for item in active_payload["items"]] == ["filter-active"]
 
 
+def test_admin_assignments_review_status_api_and_filter(monkeypatch, tmp_path):
+    client = _build_client(monkeypatch, tmp_path)
+    version_id = _seed_exam_with_metadata("review-status-demo")
+    candidate_id = create_candidate("复核状态候选人", "13900000027")
+    create_quiz_paper(
+        candidate_id=candidate_id,
+        phone="13900000027",
+        quiz_key="review-status-demo",
+        quiz_version_id=version_id,
+        token="review-unmarked",
+        invite_start_date="2026-05-20",
+        invite_end_date="2026-05-30",
+        status="finished",
+    )
+    create_quiz_paper(
+        candidate_id=candidate_id,
+        phone="13900000027",
+        quiz_key="review-status-demo",
+        quiz_version_id=version_id,
+        token="review-marked",
+        invite_start_date="2026-05-20",
+        invite_end_date="2026-05-30",
+        status="finished",
+    )
+
+    _admin_login(client)
+
+    marked_response = client.post(
+        "/api/admin/assignments/review-marked/review-status",
+        json={"status": "first_interview_invited"},
+    )
+    assert marked_response.status_code == 200
+    marked_item = marked_response.json()["item"]
+    assert marked_item["review_status"] == "first_interview_invited"
+    assert marked_item["review_status_label"] == "约一面"
+    assert marked_item["review_status_updated_by"] == "admin"
+    assert marked_item["review_status_updated_at"] != ""
+
+    invalid_response = client.post(
+        "/api/admin/assignments/review-marked/review-status",
+        json={"status": "not-a-status"},
+    )
+    assert invalid_response.status_code == 400
+
+    marked_list = client.get(
+        "/api/admin/assignments?quiz_key=review-status-demo&status=finished&review_status=first_interview_invited"
+    )
+    assert marked_list.status_code == 200
+    marked_payload = marked_list.json()
+    assert marked_payload["filters"]["review_status"] == "first_interview_invited"
+    assert [item["token"] for item in marked_payload["items"]] == ["review-marked"]
+
+    unmarked_list = client.get(
+        "/api/admin/assignments?quiz_key=review-status-demo&status=finished&review_status=unmarked"
+    )
+    assert unmarked_list.status_code == 200
+    unmarked_payload = unmarked_list.json()
+    assert unmarked_payload["filters"]["review_status"] == "unmarked"
+    assert [item["token"] for item in unmarked_payload["items"]] == ["review-unmarked"]
+
+
 def test_admin_assignments_list_supports_pagination_with_filters(monkeypatch, tmp_path):
     client = _build_client(monkeypatch, tmp_path)
     version_id = _seed_exam_with_metadata("assignment-paging-demo")
