@@ -24,6 +24,10 @@ def test_merge_process_signals_normalizes_and_filters_by_question_type():
         {
             "Q1": {
                 "paste_count": "2",
+                "paste_events": [
+                    {"at_sec": 2, "chars": 18},
+                    {"at_sec": "3", "chars": 0},
+                ],
                 "chunk_inputs": [
                     {"at_sec": 3, "chars": 31},
                     {"at_sec": "4", "chars": 0},
@@ -39,6 +43,7 @@ def test_merge_process_signals_normalizes_and_filters_by_question_type():
 
     assert set(assignment["process_signals"]) == {"Q1"}
     assert assignment["process_signals"]["Q1"]["paste_count"] == 2
+    assert assignment["process_signals"]["Q1"]["paste_events"] == [{"at_sec": 2, "chars": 18}]
     assert assignment["process_signals"]["Q1"]["chunk_inputs"] == [{"at_sec": 3, "chars": 31}]
     assert assignment["process_signals"]["Q1"]["edit_duration_seconds"] == 108
     assert assignment["process_signals"]["Q1"]["tab_switches"] == [{"at_sec": 5, "duration_sec": 60}]
@@ -125,6 +130,7 @@ def test_process_signal_flag_ignores_edit_duration_only():
 
 def test_process_signal_flag_requires_counting_facts():
     assert admin_api._process_signal_flagged({"paste_count": 1, "chunk_inputs": [], "tab_switches": []}) is True
+    assert admin_api._process_signal_flagged({"paste_count": 0, "paste_events": [{"chars": 12}], "chunk_inputs": [], "tab_switches": []}) is True
     assert admin_api._process_signal_flagged({"paste_count": 0, "chunk_inputs": [{"chars": 132}], "tab_switches": []}) is True
     assert admin_api._process_signal_flagged({"paste_count": 0, "chunk_inputs": [], "tab_switches": [{"at_sec": 3}]}) is True
     assert admin_api._process_signal_flagged(None) is False
@@ -136,7 +142,7 @@ def test_public_process_signal_timing_contract():
     helper_end = source.index("markProcessFocus(qid)", helper_start)
     helper_block = source[helper_start:helper_end]
     input_start = source.index("trackProcessInput(qid, rawValue)")
-    input_end = source.index("trackProcessPaste(qid)", input_start)
+    input_end = source.index("trackProcessPaste(qid, rawText = \"\")", input_start)
     input_block = source[input_start:input_end]
     visibility_start = source.index("trackProcessVisibility()")
     visibility_end = source.index("processSignalSnapshot(qid)", visibility_start)
@@ -150,6 +156,14 @@ def test_public_process_signal_timing_contract():
     assert "at_sec: this._processSecondsSincePaperStart()" in visibility_block
     assert "_processEngagementAtMs" not in source
     assert "editDurationSeconds: this._processSecondsSinceStart(qid)" in input_block
+    paste_start = source.index("trackProcessPaste(qid, rawText = \"\")")
+    paste_end = source.index("_processQidFromEvent(event)", paste_start)
+    paste_block = source[paste_start:paste_end]
+    assert "signal.paste_events.push({" in paste_block
+    assert "at_sec: this._processSecondsSincePaperStart()" in paste_block
+    assert "chars," in paste_block
+    assert 'event?.clipboardData?.getData("text")' in source
+    assert "paste_events: Array.isArray(signal.paste_events) ? signal.paste_events : []" in source
 
 
 def test_public_process_summary_hydration_contract():
@@ -170,12 +184,15 @@ def test_admin_process_summary_display_contract():
     list_page = (ROOT / "static" / "admin" / "pages" / "assignments.html").read_text(encoding="utf-8")
 
     assert "attemptProcessSummaryText()" in source
+    assert "attemptProcessPasteText(question)" in source
     assert "题命中：${summary.flagged_question_count}题" in source
     assert "粘贴：${summary.paste_count}次" in source
     assert "大块输入：${summary.chunk_input_count}条" in source
     assert "切屏：${summary.tab_switch_count}次" in source
     assert "未归属切屏：${summary.unattributed_tab_switch_count}次" in source
     assert 'x-text="attemptProcessSummaryText()"' in page
+    assert 'x-text="attemptProcessPasteText(question)"' in page
+    assert ">粘贴明细</span>" in page
     assert ">过程可疑</span>" in page
     assert ">过程可疑</span>" in list_page
     assert "process_summary: data?.process_summary || {}" in source
@@ -248,6 +265,22 @@ def test_build_process_summary_recomputes_archive_totals():
         "tab_switch_count": 3,
         "unattributed_tab_switch_count": 2,
     }
+
+
+def test_build_process_summary_derives_paste_count_from_events():
+    archive = {
+        "process_signals": {
+            "Q1": {
+                "paste_count": 0,
+                "paste_events": [{"at_sec": 3, "chars": 12}, {"at_sec": 8, "chars": 20}],
+            }
+        }
+    }
+
+    summary = admin_api._build_process_summary(archive=archive, assignment=None)
+
+    assert summary["paste_count"] == 2
+    assert summary["flagged_question_count"] == 1
 
 
 def test_archive_candidate_attempt_carries_process_signals(monkeypatch):

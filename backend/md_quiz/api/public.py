@@ -464,11 +464,21 @@ def _normalize_process_signal(qid: str, raw: Any) -> dict[str, Any] | None:
         return None
     signal = {
         "paste_count": _coerce_non_negative_int(raw.get("paste_count")),
+        "paste_events": [],
         "chunk_inputs": [],
         "edit_start_ts": None,
         "edit_duration_seconds": None,
         "tab_switches": [],
     }
+    for item in raw.get("paste_events") or []:
+        if not isinstance(item, dict):
+            continue
+        entry = {
+            "at_sec": _coerce_non_negative_int(item.get("at_sec")),
+            "chars": _coerce_non_negative_int(item.get("chars")),
+        }
+        if entry["chars"] > 0:
+            signal["paste_events"].append(entry)
     for item in raw.get("chunk_inputs") or []:
         if not isinstance(item, dict):
             continue
@@ -493,6 +503,7 @@ def _normalize_process_signal(qid: str, raw: Any) -> dict[str, Any] | None:
         signal["edit_duration_seconds"] = _coerce_non_negative_int(raw.get("edit_duration_seconds"))
     if not (
         signal["paste_count"]
+        or signal["paste_events"]
         or signal["chunk_inputs"]
         or signal["tab_switches"]
         or signal["edit_start_ts"] is not None
@@ -543,7 +554,8 @@ def _merge_process_summary(assignment: dict[str, Any], raw: Any) -> None:
     for signal in signals.values():
         if not isinstance(signal, dict):
             continue
-        paste_count += _coerce_non_negative_int(signal.get("paste_count"))
+        paste_events = signal.get("paste_events") if isinstance(signal.get("paste_events"), list) else []
+        paste_count += max(_coerce_non_negative_int(signal.get("paste_count")), len(paste_events))
         chunk_input_count += len(signal.get("chunk_inputs") or [])
         attributed_tab_switch_count += len(signal.get("tab_switches") or [])
     summary = {

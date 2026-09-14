@@ -199,10 +199,12 @@ def _process_signal_flagged(signal: Any) -> bool:
         paste_count = max(0, int(signal.get("paste_count") or 0))
     except (TypeError, ValueError):
         paste_count = 0
+    paste_events = signal.get("paste_events")
     chunk_inputs = signal.get("chunk_inputs")
     tab_switches = signal.get("tab_switches")
     return bool(
         paste_count > 0
+        or (isinstance(paste_events, list) and paste_events)
         or (isinstance(chunk_inputs, list) and chunk_inputs)
         or (isinstance(tab_switches, list) and tab_switches)
     )
@@ -256,7 +258,12 @@ def _build_process_summary(
     for signal in signals.values():
         if not isinstance(signal, dict):
             continue
-        paste_count += max(0, _coerce_int_or_none(signal.get("paste_count")) or 0)
+        paste_events = signal.get("paste_events")
+        paste_count += max(
+            0,
+            _coerce_int_or_none(signal.get("paste_count")) or 0,
+            len(paste_events) if isinstance(paste_events, list) else 0,
+        )
         chunk_items = signal.get("chunk_inputs")
         tab_items = signal.get("tab_switches")
         chunk_input_count += len(chunk_items) if isinstance(chunk_items, list) else 0

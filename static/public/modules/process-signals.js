@@ -1,5 +1,5 @@
 const PROCESS_DEBUG_ON_VALUES = new Set(["1", "true", "yes", "on"]);
-const PROCESS_DEBUG_VERSION = "20260910-4";
+const PROCESS_DEBUG_VERSION = "20260914-1";
 
 export function createPublicProcessSignalsModule() {
   return {
@@ -117,6 +117,7 @@ export function createPublicProcessSignalsModule() {
       if (!this._processSignals[qid]) {
         this._processSignals[qid] = {
           paste_count: 0,
+          paste_events: [],
           chunk_inputs: [],
           tab_switches: [],
         };
@@ -187,16 +188,24 @@ export function createPublicProcessSignalsModule() {
       });
     },
 
-    trackProcessPaste(qid) {
+    trackProcessPaste(qid, rawText = "") {
       const question = this._processTrackable(qid);
       if (!question) return;
       this._processCurrentQid = String(qid || "");
       const signal = this._ensureProcessSignal(qid);
       signal.paste_count += 1;
+      const chars = String(rawText || "").length;
+      if (chars > 0) {
+        signal.paste_events.push({
+          at_sec: this._processSecondsSincePaperStart(),
+          chars,
+        });
+      }
       this._processDebug("paste", {
         qid: String(qid || ""),
         type: String(question.type || ""),
         pasteCount: signal.paste_count,
+        chars,
         paperElapsedSeconds: this._processSecondsSincePaperStart(),
         paperStartPresent: Boolean(this._processPaperStartMs()),
       });
@@ -278,12 +287,14 @@ export function createPublicProcessSignalsModule() {
       const startedAtMs = this._processStartedAtMs[qid];
       const hasFact = Boolean(
         (signal.paste_count || 0) > 0
+        || (Array.isArray(signal.paste_events) && signal.paste_events.length)
         || (Array.isArray(signal.chunk_inputs) && signal.chunk_inputs.length)
         || (Array.isArray(signal.tab_switches) && signal.tab_switches.length)
         || startedAtMs
       );
       const snapshot = {
         paste_count: Number(signal.paste_count || 0),
+        paste_events: Array.isArray(signal.paste_events) ? signal.paste_events : [],
         chunk_inputs: Array.isArray(signal.chunk_inputs) ? signal.chunk_inputs : [],
         edit_start_ts: startedAtMs ? Math.floor(startedAtMs / 1000) : null,
         edit_duration_seconds: startedAtMs ? Math.max(0, Math.round((Date.now() - startedAtMs) / 1000)) : null,
@@ -368,6 +379,7 @@ export function createPublicProcessSignalsModule() {
         const signal = raw && typeof raw === "object" ? raw : {};
         this._processSignals[qid] = {
           paste_count: Math.max(0, Number(signal.paste_count || 0)),
+          paste_events: Array.isArray(signal.paste_events) ? signal.paste_events : [],
           chunk_inputs: Array.isArray(signal.chunk_inputs) ? signal.chunk_inputs : [],
           tab_switches: Array.isArray(signal.tab_switches) ? signal.tab_switches : [],
         };
@@ -419,11 +431,13 @@ export function createPublicProcessSignalsModule() {
       };
       this._processPasteHandler = (event) => {
         const qid = this._processQidFromEvent(event);
+        const pastedText = String(event?.clipboardData?.getData("text") || "");
         this._processDebug("paste-event", {
           qid,
+          chars: pastedText.length,
           target: this._processDebugTarget(event),
         });
-        if (qid) this.trackProcessPaste(qid);
+        if (qid) this.trackProcessPaste(qid, pastedText);
       };
       this._processVisibilityHandler = () => this.trackProcessVisibility();
       document.addEventListener("input", this._processInputHandler, true);

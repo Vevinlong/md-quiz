@@ -498,6 +498,14 @@ export function createAdminAssignmentsModule() {
       return this.formatAnswerTime(seconds) || "—";
     },
 
+    attemptProcessPasteText(question) {
+      const items = this.attemptReviewProcessSignal(question).paste_events;
+      if (!Array.isArray(items) || !items.length) return "";
+      return items
+        .map((item) => `第${this.formatProcessTime(item?.at_sec)} +${Number(item?.chars || 0)}字`)
+        .join("；");
+    },
+
     attemptProcessChunkText(question) {
       const items = this.attemptReviewProcessSignal(question).chunk_inputs;
       if (!Array.isArray(items) || !items.length) return "";

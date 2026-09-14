@@ -222,6 +222,12 @@
                               <div class="mt-1 text-sm font-bold leading-7 text-slate-800" x-text="attemptProcessEditDurationText(question)"></div>
                             </div>
                           </div>
+                          <template x-if="attemptProcessPasteText(question)">
+                            <div class="mt-3 border-t border-amber-200 pt-2.5 text-xs leading-6 text-slate-600">
+                              <span class="font-semibold text-amber-800">粘贴明细</span>
+                              <span class="ml-2" x-text="attemptProcessPasteText(question)"></span>
+                            </div>
+                          </template>
                           <template x-if="attemptProcessChunkText(question)">
                             <div class="mt-3 border-t border-amber-200 pt-2.5 text-xs leading-6 text-slate-600">
                               <span class="font-semibold text-amber-800">大块明细</span>
