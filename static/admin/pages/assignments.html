@@ -98,35 +98,13 @@
                     :class="assignmentCardClass(item)"
                   >
                     <div class="min-w-0">
-                      <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-                        <div class="min-w-0 flex-1">
-                          <div class="flex flex-wrap items-center gap-2">
-                            <span class="text-lg font-semibold text-slate-900" x-text="item.candidate_name"></span>
-                          </div>
-                          <div class="mt-1 font-mono text-xs text-slate-500" x-text="item.token"></div>
-                        </div>
-                        <div class="flex max-w-full flex-wrap items-center justify-end gap-2 sm:ml-auto sm:flex-nowrap">
-                          <div class="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
-                            <span :class="assignmentSourceBadgeClass()" x-text="item.source_label"></span>
-                            <span :class="assignmentStatusBadgeClass(item)" x-text="item.status_label"></span>
-                            <span
-                              x-show="assignmentIgnoresTiming(item)"
-                              class="assignment-badge border-amber-200 bg-amber-50 text-amber-700"
-                            >已忽略计时</span>
-                            <span
-                              x-show="item.ai_flavor_suspect"
-                              class="assignment-badge border-rose-200 bg-rose-50 text-rose-700"
-                            >AI痕迹</span>
-                            <span
-                              x-show="item.process_suspect"
-                              class="assignment-badge border-amber-300 bg-amber-50 text-amber-700"
-                            >过程可疑</span>
-                            <span x-show="canSetAssignmentReviewStatus(item) || item.review_status" :class="assignmentReviewStatusBadgeClass(item)" x-text="assignmentReviewStatusLabel(item)"></span>
-                            <span
-                              x-show="canToggleAssignmentHandling(item)"
-                              :class="assignmentHandlingBadgeClass(item)"
-                              x-text="assignmentHandlingLabel(item)"
-                            ></span>
+                      <div class="flex min-w-0 flex-col gap-3">
+                        <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                          <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                              <span class="text-lg font-semibold text-slate-900" x-text="item.candidate_name"></span>
+                            </div>
+                            <div class="mt-1 font-mono text-xs text-slate-500" x-text="item.token"></div>
                           </div>
                           <div class="assignment-action-group" role="group" aria-label="邀约操作">
                             <select
@@ -135,7 +113,8 @@
                               @change.stop="setAssignmentReviewStatus(item, $event.target.value)"
                               :value="item.review_status || ''"
                               aria-label="复核状态"
-                              class="h-8 rounded-lg border border-blue-100 bg-white px-2 text-xs font-medium text-slate-700 outline-none transition focus:border-blue-300"
+                              class="h-9 rounded-lg border border-blue-100 bg-white px-2 text-xs outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                              style="width: 8rem"
                             >
                               <option value="" disabled>未标记</option>
                               <template x-for="option in reviewStatusOptions()" :key="option.key">
@@ -161,6 +140,32 @@
                               :class="assignmentActionButtonClass('danger', item)"
                             >删除邀约</button>
                           </div>
+                        </div>
+                        <div class="assignment-card__status-line">
+                          <span :class="assignmentSourceBadgeClass()" x-text="item.source_label"></span>
+                          <span :class="assignmentStatusBadgeClass(item)" x-text="item.status_label"></span>
+                          <span
+                            x-show="assignmentIgnoresTiming(item)"
+                            class="assignment-badge border-amber-200 bg-amber-50 text-amber-700"
+                          >已忽略计时</span>
+                          <span
+                            x-show="item.ai_flavor_suspect"
+                            class="assignment-badge border-rose-200 bg-rose-50 text-rose-700"
+                          >AI痕迹</span>
+                          <span
+                            x-show="item.process_suspect"
+                            class="assignment-badge border-amber-300 bg-amber-50 text-amber-700"
+                          >过程可疑</span>
+                          <span
+                            x-show="canSetAssignmentReviewStatus(item) || item.review_status"
+                            :class="assignmentReviewStatusBadgeClass(item)"
+                            x-text="assignmentReviewStatusLabel(item)"
+                          ></span>
+                          <span
+                            x-show="canToggleAssignmentHandling(item)"
+                            :class="assignmentHandlingBadgeClass(item)"
+                            x-text="assignmentHandlingLabel(item)"
+                          ></span>
                         </div>
                       </div>
                       <div class="mt-3 flex flex-wrap gap-2 text-xs text-slate-600">
