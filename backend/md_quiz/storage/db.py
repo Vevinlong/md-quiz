@@ -3596,6 +3596,25 @@ def update_quiz_paper_result(
             )
 
 
+def set_quiz_paper_score(token: str, *, score: int | None) -> None:
+    sql = """
+ UPDATE quiz_paper
+ SET
+   score=%s,
+   updated_at=NOW()
+ WHERE token=%s
+ """
+    with conn_scope() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                sql,
+                (
+                    (int(score) if score is not None else None),
+                    str(token or ""),
+                ),
+            )
+
+
 def backfill_quiz_paper_version_id(quiz_key: str, quiz_version_id: int) -> int:
     sql = """
 UPDATE quiz_paper

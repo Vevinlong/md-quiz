@@ -110,6 +110,7 @@ from backend.md_quiz.storage.db import (
     set_quiz_paper_handling,
     set_quiz_paper_invite_window_if_missing,
     set_quiz_paper_review_status,
+    set_quiz_paper_score,
     set_quiz_paper_status,
     update_candidate,
     update_candidate_resume,

@@ -2237,6 +2237,121 @@ def test_admin_attempt_detail_exposes_review_answers_and_evaluation(monkeypatch,
     assert evaluation["primary_dimensions"] == ["I"]
 
 
+def test_grading_override_syncs_quiz_paper_score_for_assignment_cards(monkeypatch, tmp_path):
+    client = _build_client(monkeypatch, tmp_path)
+    version_id = _seed_exam_with_review_content("grading-override-score-demo")
+    candidate_id = create_candidate("人工改分同步候选人", "13900000028")
+    token = "gradeoverride01"
+    now = datetime.now(timezone.utc).isoformat()
+    create_quiz_paper(
+       candidate_id=candidate_id,
+       phone="13900000028",
+       quiz_key="grading-override-score-demo",
+       quiz_version_id=version_id,
+       token=token,
+       source_kind="direct",
+       invite_start_date="2026-04-01",
+       invite_end_date="2026-04-03",
+       status="finished",
+    )
+    create_assignment_record(
+        token,
+        {
+            "token": token,
+            "quiz_key": "grading-override-score-demo",
+            "quiz_version_id": version_id,
+            "candidate_id": candidate_id,
+            "created_at": now,
+            "status": "finished",
+            "status_updated_at": now,
+            "invite_window": {"start_date": "2026-04-01", "end_date": "2026-04-03"},
+            "time_limit_seconds": 150,
+            "min_submit_seconds": 0,
+            "verify_max_attempts": 3,
+            "verify": {"attempts": 0, "locked": False},
+            "timing": {"start_at": now, "end_at": now},
+            "answers": {},
+            "grading": {
+                "status": "done",
+                "result_mode": "scored",
+                "total": 9,
+                "total_max": 15,
+            },
+            "grading_started_at": now,
+            "graded_at": now,
+            "grading_error": None,
+        },
+    )
+    update_quiz_paper_result(
+        token,
+        status="finished",
+        score=9,
+        entered_at=now,
+        finished_at=now,
+    )
+    save_quiz_archive(
+        archive_name="archive-gradeoverride01",
+        token=token,
+        candidate_id=candidate_id,
+        quiz_key="grading-override-score-demo",
+        quiz_version_id=version_id,
+        phone="13900000028",
+        archive={
+            "token": token,
+            "exam": {
+                "quiz_key": "grading-override-score-demo",
+                "quiz_version_id": version_id,
+                "title": "人工改分同步演示",
+            },
+            "timing": {"start_at": now, "end_at": now},
+            "total_score": 9,
+            "score_max": 15,
+            "result_mode": "scored",
+            "grading": {"total": 9, "total_max": 15, "manual_overrides": {}},
+            "questions": [
+                {
+                    "qid": "Q1",
+                    "type": "single",
+                    "max_points": 5,
+                    "answer": "B",
+                    "score": 5,
+                    "score_max": 5,
+                },
+                {
+                    "qid": "Q3",
+                    "type": "short",
+                    "max_points": 10,
+                    "answer": "原答案",
+                    "score": 4,
+                    "score_max": 10,
+                },
+            ],
+        },
+    )
+    _admin_login(client)
+
+    response = client.post(
+        f"/api/admin/assignments/{token}/grading/override",
+        json={"overrides": {"Q3": {"score": 10, "reason": "人工调整"}}},
+    )
+
+    assert response.status_code == 200
+    evaluation = response.json()["review"]["evaluation"]
+    assert evaluation["total_score"] == 15
+    assert evaluation["score_max"] == 15
+    assert get_quiz_paper_by_token(token)["score"] == 15
+
+    listing = client.get(
+        "/api/admin/assignments",
+        params={"page": 1, "per_page": 20, "q": token, "status": "finished"},
+    )
+    assert listing.status_code == 200
+    item = next(item for item in listing.json()["items"] if item["token"] == token)
+    assert item["score"] == 15
+    assert item["score_max"] == 15
+    assert item["score_display"] == "15 / 15"
+
+
 def test_admin_quiz_analytics_detail_supports_window_scope_distribution_and_traits(monkeypatch, tmp_path):
     client = _build_client(monkeypatch, tmp_path)
     version1_id, version2_id = _seed_quiz_analytics_demo("quiz-analytics-demo")

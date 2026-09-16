@@ -445,6 +445,11 @@ def upsert_grading_overrides(token: str, payload: GradingOverridePayload, reques
         archive = None
     review_answers = shared._build_review_answers(archive=archive, assignment=assignment)
     review_evaluation = shared._build_review_evaluation(archive=archive, assignment=assignment, answers=review_answers)
+    score_value = review_evaluation.get("total_score") if review_evaluation.get("has_score") else None
+    try:
+        shared.deps.set_quiz_paper_score(token, score=score_value)
+    except Exception:
+        shared.logger.exception("Sync quiz_paper score after grading override failed (token=%s)", token)
     return {
         "ok": True,
         "review": {
