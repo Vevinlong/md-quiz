@@ -90,8 +90,8 @@
               <div class="mt-5 grid gap-3">
                 <template x-for="item in assignments.items" :key="item.attempt_id">
                   <div
-                    @click="go('/admin/attempt/' + item.token)"
-                    @keydown.enter.prevent="go('/admin/attempt/' + item.token)"
+                    @click="openAttemptInNewTab(item.token)"
+                    @keydown.enter.prevent="openAttemptInNewTab(item.token)"
                     tabindex="0"
                     role="button"
                     class="assignment-card assignment-surface"
@@ -122,7 +122,7 @@
                               </template>
                             </select>
                             <button
-                              @click.stop="go('/admin/attempt/' + item.token)"
+                              @click.stop="openAttemptInNewTab(item.token)"
                               type="button"
                               :class="assignmentActionButtonClass('detail', item)"
                             >查看详情</button>

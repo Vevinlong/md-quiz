@@ -748,6 +748,16 @@ export function createAdminAssignmentsModule() {
       return item?.needs_attention ? "标记已处理" : "取消已处理";
     },
 
+    openAttemptInNewTab(token) {
+      const attemptToken = String(token || "").trim();
+      if (!attemptToken) return;
+      window.open(
+        `/admin/attempt/${encodeURIComponent(attemptToken)}`,
+        "_blank",
+        "noopener,noreferrer"
+      );
+    },
+
     assignmentActionButtonClass(kind, item) {
       const classes = ["assignment-action"];
       if (kind === "detail") {
