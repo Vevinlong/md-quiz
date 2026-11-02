@@ -1,6 +1,7 @@
 export const LOG_TREND_WINDOW_DAYS = 30;
 export const ADMIN_COMPACT_BREAKPOINT_QUERY = "(max-width: 1279px)";
 export const ASSIGNMENT_REVIEW_STATUS_OPTIONS = [
+  { key: "pending", label: "待定" },
   { key: "written_eliminated", label: "笔试淘汰" },
   { key: "first_interview_invited", label: "约一面" },
   { key: "second_interview_invited", label: "约二面" },

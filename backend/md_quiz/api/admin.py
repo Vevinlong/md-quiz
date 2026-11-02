@@ -150,6 +150,7 @@ def _status_label(status_key: str) -> str:
 
 
 REVIEW_STATUS_OPTIONS = [
+    {"key": "pending", "label": "待定"},
     {"key": "written_eliminated", "label": "笔试淘汰"},
     {"key": "first_interview_invited", "label": "约一面"},
     {"key": "second_interview_invited", "label": "约二面"},

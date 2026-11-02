@@ -2530,6 +2530,12 @@ def test_admin_quiz_analytics_detail_supports_window_scope_distribution_and_trai
 
     _admin_login(client)
 
+    pending_review_response = client.post(
+        "/api/admin/assignments/analytics-v1-finished/review-status",
+        json={"status": "pending"},
+    )
+    assert pending_review_response.status_code == 200
+
     all_response = client.get("/api/admin/quiz-analytics/quiz-analytics-demo?window=month&version_scope=all")
     current_response = client.get("/api/admin/quiz-analytics/quiz-analytics-demo?window=month&version_scope=current")
     selected_v1_response = client.get(
@@ -2558,6 +2564,11 @@ def test_admin_quiz_analytics_detail_supports_window_scope_distribution_and_trai
     assert all_payload["summary"]["in_progress_count"] == 2
     assert all_payload["summary"]["scored_finished_count"] == 2
     assert all_payload["summary"]["traits_only_finished_count"] == 1
+    analytics_v1_item = next(
+        item for item in all_payload["items"] if item["token"] == "analytics-v1-finished"
+    )
+    assert analytics_v1_item["review_status"] == "pending"
+    assert analytics_v1_item["review_status_label"] == "待定"
     assert len(all_payload["distribution_groups"]) == 2
     max_scores = {group["score_max"] for group in all_payload["distribution_groups"]}
     assert max_scores == {5, 10}
@@ -2961,6 +2972,26 @@ def test_admin_assignments_review_status_api_and_filter(monkeypatch, tmp_path):
     )
 
     _admin_login(client)
+
+    pending_response = client.post(
+        "/api/admin/assignments/review-marked/review-status",
+        json={"status": "pending"},
+    )
+    assert pending_response.status_code == 200
+    pending_item = pending_response.json()["item"]
+    assert pending_item["review_status"] == "pending"
+    assert pending_item["review_status_label"] == "待定"
+
+    pending_list = client.get(
+        "/api/admin/assignments?quiz_key=review-status-demo&status=finished&review_status=pending"
+    )
+    assert pending_list.status_code == 200
+    assert [item["token"] for item in pending_list.json()["items"]] == ["review-marked"]
+
+    pending_detail = client.get("/api/admin/attempts/review-marked")
+    assert pending_detail.status_code == 200
+    assert pending_detail.json()["quiz_paper"]["review_status"] == "pending"
+    assert pending_detail.json()["quiz_paper"]["review_status_label"] == "待定"
 
     marked_response = client.post(
         "/api/admin/assignments/review-marked/review-status",

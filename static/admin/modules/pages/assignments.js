@@ -794,7 +794,9 @@ export function createAdminAssignmentsModule() {
     assignmentReviewStatusBadgeClass(item) {
       const key = String(item?.review_status || "").trim();
       const classes = ["inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold"];
-      if (key === "written_eliminated") {
+      if (key === "pending") {
+        classes.push("border-slate-300 bg-slate-100 text-slate-700");
+      } else if (key === "written_eliminated") {
         classes.push("border-rose-200 bg-rose-50 text-rose-700");
       } else if (key === "interview_passed") {
         classes.push("border-emerald-200 bg-emerald-50 text-emerald-700");

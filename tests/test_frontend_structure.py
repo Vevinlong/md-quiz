@@ -99,8 +99,12 @@ def test_admin_review_status_ui_contract() -> None:
     constants = (ROOT / "static" / "admin" / "modules" / "constants.js").read_text(encoding="utf-8")
 
     assert "ASSIGNMENT_REVIEW_STATUS_OPTIONS" in constants
+    assert "待定" in constants
     assert "笔试淘汰" in constants
     assert "面试通过" in constants
+    assert constants.index("待定") < constants.index("笔试淘汰")
+    assert 'key === "pending"' in assignments_js
+    assert 'key === "pending"' in analytics_js
     assert "setAssignmentReviewStatus" in assignments_js
     assert "setAssignmentReviewStatusFilter" in assignments_js
     assert "review-status" in assignments_js
