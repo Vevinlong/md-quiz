@@ -112,6 +112,8 @@ def test_admin_review_status_ui_contract() -> None:
     assert "assignmentReviewStatusBadgeClass(item)" in assignments_page
     assert "attemptReviewStatusBadgeClass()" in attempt_page
     assert "setAttemptReviewStatus" in attempt_page
+    assert "attemptDetail.quiz_paper?.candidate_name || '候选人'" in attempt_page
+    assert attempt_page.index("attemptDetail.quiz_paper?.candidate_name || '候选人'") < attempt_page.index("复核状态")
     assert "quizAnalyticsReviewStatusBadgeClass(item)" in analytics_page
     assert "setQuizAnalyticsReviewStatus" in analytics_js
 
