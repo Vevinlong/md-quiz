@@ -882,6 +882,12 @@ export function createAdminAssignmentsModule() {
       await this.copyText(quizKey, "编号已复制");
     },
 
+    async copyCandidateName(item) {
+      const candidateName = String(item?.candidate_name || "").trim();
+      if (!candidateName) return;
+      await this.copyText(candidateName, "候选人姓名已复制");
+    },
+
     async copyAssignmentQr(item) {
       const qrPath = String(item?.qr_url || "").trim();
       if (!qrPath) return;

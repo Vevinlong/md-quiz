@@ -103,6 +103,13 @@
                           <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-2">
                               <span class="text-lg font-semibold text-slate-900" x-text="item.candidate_name"></span>
+                              <button
+                                @click.stop="copyCandidateName(item)"
+                                type="button"
+                                class="shrink-0 rounded-xl border border-blue-100 bg-white px-2.5 py-1 text-[11px] font-medium text-blue-700 transition hover:bg-blue-50"
+                                title="复制候选人姓名"
+                                aria-label="复制候选人姓名"
+                              >复制</button>
                             </div>
                             <div class="mt-1 font-mono text-xs text-slate-500" x-text="item.token"></div>
                           </div>
