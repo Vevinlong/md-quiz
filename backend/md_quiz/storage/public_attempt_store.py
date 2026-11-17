@@ -46,7 +46,7 @@ def migrate_public_attempts(conn) -> None:
                     NOT IN ('null'::jsonb, 'false'::jsonb, '{}'::jsonb))
                AND (ep.entered_at IS NOT NULL OR NULLIF(ar.data->'timing'->>'start_at', '') IS NOT NULL
                     OR ep.status::text IN ('in_quiz', 'grading', 'finished')
-                    OR ar.status IN ('in_quiz', 'grading', 'graded'))
+                    OR ar.status IN ('in_quiz', 'grading', 'graded', 'finished'))
         """)
         rows = cur.fetchall()
         for row in rows:
@@ -75,10 +75,11 @@ def identity_lock(cur, quiz_key: str, name: str, phone: str) -> None:
 
 def _claims(cur, quiz_key: str, name: str, phone: str) -> list[dict[str, Any]]:
     cur.execute("""
-        SELECT pc.*, ar.data AS assignment
+        SELECT pc.*, ar.data AS assignment, ep.status::text AS paper_status, ep.finished_at
           FROM public_attempt_claim pc
           JOIN candidate c ON c.id=pc.candidate_id AND c.deleted_at IS NULL
           LEFT JOIN assignment_record ar ON ar.token=pc.token
+          LEFT JOIN quiz_paper ep ON ep.token=pc.token
          WHERE pc.quiz_key=%s AND pc.name=%s AND pc.phone=%s
          ORDER BY pc.started_at, pc.token
     """, (quiz_key, name, phone))
@@ -87,7 +88,9 @@ def _claims(cur, quiz_key: str, name: str, phone: str) -> list[dict[str, Any]]:
 
 def _ended(claim: dict[str, Any], now: datetime) -> bool:
     assignment = claim.get('assignment') or {}
-    if not assignment or assignment.get('grading') or assignment.get('status') in {'grading', 'graded', 'expired'}:
+    if claim.get('finished_at') or claim.get('paper_status') in {'grading', 'finished', 'expired'}:
+        return True
+    if not assignment or assignment.get('grading') or assignment.get('status') in {'grading', 'graded', 'finished', 'expired'}:
         return True
     if (assignment.get('timing') or {}).get('end_at'):
         return True
@@ -141,6 +144,12 @@ def start_attempt(token: str, *, session_id: str, time_limit_seconds: int) -> di
                 return {'action': 'blocked'}
             from backend.md_quiz.services.validation_helpers import _normalize_phone
             name, phone = candidate['name'].strip(), _normalize_phone(candidate['phone'])
+            cur.execute('SELECT name, phone FROM public_attempt_claim WHERE token=%s', (token,))
+            snapshot = cur.fetchone()
+            if snapshot:
+                name, phone = snapshot['name'], snapshot['phone']
+            if _normalize_phone(str(assignment['sms_verify'].get('phone') or '')) != phone:
+                return {'action': 'blocked'}
             identity_lock(cur, assignment['quiz_key'], name, phone)
             now = datetime.now(timezone.utc)
             decision = _decision(_claims(cur, assignment['quiz_key'], name, phone), token=token,

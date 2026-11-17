@@ -51,6 +51,23 @@ def test_concurrent_starts_only_claim_once():
     assert sum(bool(db.get_assignment_record(t)['timing']['start_at']) for t in tokens) == 1
 
 
+def test_identity_lock_covers_distinct_legacy_candidates_with_equivalent_phone():
+    _, first = make_attempt()
+    _, second = make_attempt(phone='+86 13900000981')
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(start, [first, second]))
+    assert sum(r['action'] == 'started' for r in results) == 1
+
+
+def test_direct_history_does_not_consume_public_qualification():
+    cid, direct = make_attempt(public=False)
+    assignment = db.get_assignment_record(direct)
+    assignment.update(status='graded', grading={'status': 'done'})
+    db.save_assignment_record(direct, assignment)
+    _, public = make_attempt(candidate_id=cid)
+    assert start(public)['action'] == 'started'
+
+
 @pytest.mark.parametrize('finished', [False, True])
 def test_empty_timeout_or_submitted_blocks_retry(finished):
     cid, first = make_attempt()
@@ -66,6 +83,15 @@ def test_empty_timeout_or_submitted_blocks_retry(finished):
                 cur.execute("UPDATE public_attempt_claim SET started_at=NOW()-INTERVAL '46 minutes'")
     assert start(second)['action'] == 'blocked'
     assert check(cid, second)['action'] == 'blocked'
+
+
+def test_finished_paper_blocks_retry_even_if_assignment_state_is_stale():
+    cid, first = make_attempt()
+    _, second = make_attempt(candidate_id=cid)
+    start(first)
+    db.update_quiz_paper_result(first, status='finished', score=0,
+                                finished_at=datetime.now(timezone.utc))
+    assert start(second)['action'] == 'blocked'
 
 
 def test_same_name_different_phone_and_different_quiz_allowed():
@@ -103,6 +129,15 @@ def test_start_failure_rolls_back_claim_and_timing():
             assert cur.fetchone()[0] == 0
 
 
+def test_started_attempt_uses_identity_snapshot_after_profile_edit():
+    cid, token = make_attempt()
+    start(token)
+    before = db.get_assignment_record(token)['timing']['start_at']
+    db.update_candidate(cid, name='资料修改', phone='13900000982')
+    assert start(token)['action'] == 'continue'
+    assert db.get_assignment_record(token)['timing']['start_at'] == before
+
+
 def test_history_backfill_preserves_duplicates_and_excludes_direct_and_unstarted():
     cid, first = make_attempt()
     _, second = make_attempt(candidate_id=cid)
@@ -132,3 +167,27 @@ def test_incomplete_history_migration_rolls_back():
     with pytest.raises(ValueError, match='missing identity/timing'):
         with db.conn_scope() as conn:
             store.migrate_public_attempts(conn)
+
+
+def test_versioned_backfill_failure_keeps_version_and_can_retry():
+    cid, valid = make_attempt()
+    assignment = db.get_assignment_record(valid)
+    assignment['timing']['start_at'] = datetime.now(timezone.utc).isoformat()
+    db.save_assignment_record(valid, assignment)
+    _, invalid = make_attempt(candidate_id=cid)
+    assignment = db.get_assignment_record(invalid)
+    assignment['status'] = 'graded'
+    db.save_assignment_record(invalid, assignment)
+    db._set_schema_version(2)
+    with pytest.raises(ValueError, match='missing identity/timing'):
+        db._run_migrations()
+    assert db._get_schema_version() == 2
+    with db.conn_scope() as conn:
+        with conn.cursor() as cur:
+            cur.execute('SELECT COUNT(*) FROM public_attempt_claim')
+            assert cur.fetchone()[0] == 0
+    assignment['status'] = 'verified'
+    db.save_assignment_record(invalid, assignment)
+    db._run_migrations()
+    assert db._get_schema_version() == 3
+    assert check(cid, invalid) == {'action': 'redirect', 'token': valid}
