@@ -87,6 +87,37 @@ def test_sms_verified_new_link_resumes_before_resume_upload(monkeypatch, tmp_pat
     assert response.json()['redirect'] == f'/quiz/{original}'
 
 
+def test_verified_sms_cannot_be_reused_for_another_phone(monkeypatch, tmp_path):
+    client, _, token = setup_attempt(monkeypatch, tmp_path)
+    assignment = db.get_assignment_record(token)
+    assignment.update(candidate_id=0, status='invited')
+    db.save_assignment_record(token, assignment)
+    response = client.post('/api/public/verify', json={
+        'token': token, 'name': '其他测试', 'phone': '13900000982',
+    })
+    assert response.status_code == 400
+    assert db.get_assignment_record(token).get('pending_profile') is None
+
+
+def test_public_start_requires_sms_for_bound_candidate_phone(monkeypatch, tmp_path):
+    client, _, token = setup_attempt(monkeypatch, tmp_path)
+    assignment = db.get_assignment_record(token)
+    assignment['sms_verify']['phone'] = '13900000982'
+    db.save_assignment_record(token, assignment)
+    assert client.post(f'/api/public/attempt/{token}/enter').status_code == 409
+    assert client.get(f'/api/public/attempt/{token}').json()['step'] == 'unavailable'
+    assert not db.get_assignment_record(token)['timing']['start_at']
+
+
+def test_started_public_record_without_migrated_claim_fails_closed(monkeypatch, tmp_path):
+    client, _, token = setup_attempt(monkeypatch, tmp_path)
+    assignment = db.get_assignment_record(token)
+    assignment['timing']['start_at'] = datetime.now(timezone.utc).isoformat()
+    db.save_assignment_record(token, assignment)
+    assert client.get(f'/api/public/attempt/{token}').json()['step'] == 'unavailable'
+    assert client.post(f'/api/public/attempt/{token}/enter').status_code == 409
+
+
 def test_deleted_candidate_old_link_blocked_and_new_candidate_can_start(monkeypatch, tmp_path):
     client, cid, original = setup_attempt(monkeypatch, tmp_path)
     enter(client, original)

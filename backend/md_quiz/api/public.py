@@ -776,7 +776,7 @@ def _bootstrap_attempt(token: str, *, session_id: str = "") -> dict[str, Any]:
         }
 
     access = public_attempt_service.decision(assignment)
-    if access['action'] == 'blocked':
+    if access['action'] in {'blocked', 'unverified'}:
         return public_attempt_service.unavailable(token)
     if access['action'] == 'redirect':
         return public_attempt_service.redirect_result(access)

@@ -27,12 +27,17 @@ def decision(assignment: dict) -> dict[str, str]:
         snapshot = public_attempt_store.identity_snapshot(assignment['token'])
         if snapshot:
             name, phone = snapshot['name'], snapshot['phone']
+        elif (assignment.get('timing') or {}).get('start_at'):
+            return {'action': 'blocked'}
     else:
         name = str(pending.get('name') or '').strip()
         phone = validation_helpers._normalize_phone(str(pending.get('phone') or ''))
         candidate = db.get_candidate_by_phone(phone)
         candidate_id = int((candidate or {}).get('id') or 0)
     if not name or not phone:
+        return {'action': 'unverified'}
+    verified_phone = validation_helpers._normalize_phone(str(assignment['sms_verify'].get('phone') or ''))
+    if verified_phone != phone:
         return {'action': 'unverified'}
     return public_attempt_store.check_identity(
         quiz_key=assignment['quiz_key'], name=name, phone=phone,

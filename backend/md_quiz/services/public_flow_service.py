@@ -381,6 +381,9 @@ def verify_assignment(*, token: str, name: str = "", phone: str = "", sms_code: 
 
         if ok:
             sms = assignment.get("sms_verify") or {}
+            if require_phone_verification and sms.get('verified') and validation_helpers._normalize_phone(
+                str(sms.get('phone') or '')) != phone:
+                raise HTTPException(status_code=400, detail='手机号与已验证号码不一致，请重新发送验证码')
             if require_phone_verification and not sms.get("verified"):
                 if not sms_code:
                     raise HTTPException(status_code=400, detail="请输入短信验证码")
