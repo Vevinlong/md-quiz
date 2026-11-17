@@ -17,6 +17,7 @@ _DEFAULT_DATABASE_URL = "postgresql://admin:pasword@127.0.0.1:5433/md_quiz"
 _TEST_DATABASE_SUFFIX = "_pytest"
 _TRUNCATE_SQL = """
 TRUNCATE TABLE
+  admin_user,
   system_log,
   process_heartbeat,
   runtime_job,
@@ -108,16 +109,20 @@ _PYTEST_DATABASE_URL = _resolve_pytest_database_url()
 _ensure_database_exists(_PYTEST_DATABASE_URL)
 os.environ["DATABASE_URL"] = _PYTEST_DATABASE_URL
 os.environ.setdefault("APP_ENV", "test")
+os.environ['ADMIN_USERNAME'] = 'admin'
+os.environ['ADMIN_PASSWORD'] = 'password'
 
 
 @pytest.fixture(autouse=True)
 def _reset_database_state():
-    from backend.md_quiz.storage.db import conn_scope, init_db
+    from backend.md_quiz.config import ADMIN_USERNAME, ADMIN_PASSWORD
+    from backend.md_quiz.storage.db import conn_scope, init_db, ensure_super_admin
 
     init_db()
     with conn_scope() as conn:
         with conn.cursor() as cur:
             cur.execute(_TRUNCATE_SQL)
+    ensure_super_admin(username=ADMIN_USERNAME, password=ADMIN_PASSWORD)
     try:
         yield
     finally:

@@ -1279,7 +1279,7 @@ def test_system_status_summary_exposes_integration_summaries(monkeypatch, tmp_pa
     payload = response.json()
     assert payload["llm"]["integration"] == {
         "title": "OpenAI 兼容 Responses API",
-        "summary": "模型 gpt-4.1-mini · 接口 example-llm.internal",
+        "summary": "模型 gpt-4.1-mini · 接口 example-llm.internal · 协议 responses",
     }
     assert payload["sms"]["integration"] == {
         "title": "阿里云 PNVS 短信认证",
@@ -1421,7 +1421,7 @@ def test_admin_quiz_endpoints_expose_metadata_and_match_tags_query(monkeypatch, 
     assert item["schema_version"] == 2
     assert item["format"] == "qml-v2"
     assert item["question_count"] == 1
-    assert item["question_counts"] == {"single": 1, "multiple": 0, "short": 0}
+    assert item["question_counts"] == {"single": 1, "multiple": 0, "short": 0, "code": 0}
     assert item["estimated_duration_minutes"] == 2
     assert item["trait"] == {"dimensions": ["I", "E"]}
 
@@ -1433,7 +1433,7 @@ def test_admin_quiz_endpoints_expose_metadata_and_match_tags_query(monkeypatch, 
     assert detail_quiz["schema_version"] == 2
     assert detail_quiz["format"] == "qml-v2"
     assert detail_quiz["question_count"] == 1
-    assert detail_quiz["question_counts"] == {"single": 1, "multiple": 0, "short": 0}
+    assert detail_quiz["question_counts"] == {"single": 1, "multiple": 0, "short": 0, "code": 0}
     assert detail_quiz["estimated_duration_minutes"] == 2
     assert detail_quiz["trait"] == {"dimensions": ["I", "E"]}
     detail_question = detail_payload["selected_quiz_version"]["spec"]["questions"][0]
@@ -1449,7 +1449,7 @@ def test_admin_quiz_endpoints_expose_metadata_and_match_tags_query(monkeypatch, 
     assert selected_version["schema_version"] == 2
     assert selected_version["format"] == "qml-v2"
     assert selected_version["question_count"] == 1
-    assert selected_version["question_counts"] == {"single": 1, "multiple": 0, "short": 0}
+    assert selected_version["question_counts"] == {"single": 1, "multiple": 0, "short": 0, "code": 0}
     assert selected_version["estimated_duration_minutes"] == 2
     assert selected_version["trait"] == {"dimensions": ["I", "E"]}
     assert selected_version["spec"]["questions"][0]["stem_html"].startswith("<p>")
@@ -1470,7 +1470,7 @@ def test_admin_quiz_estimated_duration_prefers_answer_time_total(monkeypatch, tm
     list_response = client.get("/api/admin/quizzes?q=answer-time")
     assert list_response.status_code == 200
     item = next(entry for entry in list_response.json()["items"] if entry["quiz_key"] == "answer-time-demo")
-    assert item["question_counts"] == {"single": 1, "multiple": 1, "short": 1}
+    assert item["question_counts"] == {"single": 1, "multiple": 1, "short": 1, "code": 0}
     assert item["estimated_duration_minutes"] == 3
 
     detail_response = client.get("/api/admin/quizzes/answer-time-demo")
@@ -1637,7 +1637,7 @@ def test_public_attempt_bootstrap_exposes_quiz_metadata(monkeypatch, tmp_path):
     assert payload["quiz"]["schema_version"] == 2
     assert payload["quiz"]["format"] == "qml-v2"
     assert payload["quiz"]["question_count"] == 1
-    assert payload["quiz"]["question_counts"] == {"single": 1, "multiple": 0, "short": 0}
+    assert payload["quiz"]["question_counts"] == {"single": 1, "multiple": 0, "short": 0, "code": 0}
     assert payload["quiz"]["estimated_duration_minutes"] == 2
     assert payload["quiz"]["trait"] == {"dimensions": ["I", "E"]}
     assert payload["quiz"]["spec"]["questions"][0]["options"][0]["text_html"].startswith("<p>")
@@ -2029,7 +2029,7 @@ def test_admin_create_assignment_rejects_zero_time_quiz_without_ignore_timing(mo
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "测验缺少有效的题目答题时长配置"
+    assert response.json()["detail"] == "测验缺少有效的题目答题时长配置：assign-zero-time-reject-demo"
 
 
 def test_admin_attempt_detail_exposes_review_answers_and_evaluation(monkeypatch, tmp_path):
@@ -4466,8 +4466,9 @@ def test_admin_mcp_summary_exposes_bearer_token_after_login(monkeypatch, tmp_pat
 
 def test_admin_mcp_route_returns_admin_spa(monkeypatch, tmp_path):
     client = _build_client(monkeypatch, tmp_path)
+    _admin_login(client)
 
     response = client.get("/admin/mcp")
 
     assert response.status_code == 200
-    assert "MD Quiz Admin" in response.text
+    assert '/static/admin/app.js' in response.text
