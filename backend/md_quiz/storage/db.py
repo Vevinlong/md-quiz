@@ -4990,25 +4990,51 @@ def list_quiz_paper_analytics_rows(
 
 _SCHEMA_VERSION_KEY = "db_schema_version"
 
-def _get_schema_version() -> int:
-    try:
-        v = get_runtime_kv(_SCHEMA_VERSION_KEY) or {}
-        return int(v.get("value") or 0)
-    except Exception:
+def _get_schema_version(conn=None) -> int:
+    if conn is None:
+        with conn_scope() as connection:
+            return _get_schema_version(connection)
+    with conn.cursor() as cur:
+        cur.execute("SELECT value::text FROM runtime_kv WHERE key=%s", (_SCHEMA_VERSION_KEY,))
+        row = cur.fetchone()
+    if row is None:
         return 0
+    value = _json_load(row[0])
+    if isinstance(value, dict):
+        value = value.get("value")
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError("Invalid database schema version")
+    if isinstance(value, str) and not value.isdecimal():
+        raise ValueError("Invalid database schema version")
+    version = int(value)
+    if version < 0:
+        raise ValueError("Invalid database schema version")
+    return version
 
-def _set_schema_version(version: int) -> None:
-    set_runtime_kv(_SCHEMA_VERSION_KEY, str(version))
+def _set_schema_version(version: int, conn=None) -> None:
+    if conn is None:
+        with conn_scope() as connection:
+            return _set_schema_version(version, connection)
+    with conn.cursor() as cur:
+        cur.execute(
+            """INSERT INTO runtime_kv(key, value) VALUES (%s, %s)
+               ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()""",
+            (_SCHEMA_VERSION_KEY, _json_param({"value": int(version)})),
+        )
 
 def _run_migrations() -> None:
-    current = _get_schema_version()
-    for version, name, fn in _MIGRATIONS:
-        if version <= current:
-            continue
-        logger.info("Running migration %s: %s", version, name)
-        fn()
-        _set_schema_version(version)
-        logger.info("Migration %s complete", version)
+    # API、worker 和 scheduler 可能同时启动；迁移及版本标记必须原子提交。
+    with conn_scope() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(%s)", (734110268,))
+        current = _get_schema_version(conn)
+        for version, name, fn in _MIGRATIONS:
+            if version <= current:
+                continue
+            logger.info("Running migration %s: %s", version, name)
+            fn(conn)
+            _set_schema_version(version, conn)
+        _set_schema_version(max([current] + [v for v, _, _ in _MIGRATIONS]), conn)
 
 _MIGRATIONS: list[tuple[int, str, callable]] = []
 
@@ -5023,7 +5049,7 @@ def _register_migration(version: int, name: str):
 # ── Migration: 001 - admin_user table ──
 
 @_register_migration(1, "create admin_user table")
-def _migrate_001_admin_user():
+def _migrate_001_admin_user(conn):
     ddl = """
     CREATE TABLE IF NOT EXISTS admin_user (
         id SERIAL PRIMARY KEY,
@@ -5035,22 +5061,20 @@ def _migrate_001_admin_user():
     );
     CREATE INDEX IF NOT EXISTS idx_admin_user_role ON admin_user(role);
     """
-    with conn_scope() as conn:
-        with conn.cursor() as cur:
-            cur.execute(ddl)
+    with conn.cursor() as cur:
+        cur.execute(ddl)
 
 
 @_register_migration(2, "quiz_paper review status")
-def _migrate_002_quiz_paper_review_status():
+def _migrate_002_quiz_paper_review_status(conn):
     ddl = """
     ALTER TABLE quiz_paper ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT '';
     ALTER TABLE quiz_paper ADD COLUMN IF NOT EXISTS review_status_updated_at TIMESTAMPTZ NULL;
     ALTER TABLE quiz_paper ADD COLUMN IF NOT EXISTS review_status_updated_by TEXT NULL;
     CREATE INDEX IF NOT EXISTS idx_quiz_paper_review_status ON quiz_paper(review_status);
     """
-    with conn_scope() as conn:
-        with conn.cursor() as cur:
-            cur.execute(ddl)
+    with conn.cursor() as cur:
+        cur.execute(ddl)
 
 
 # ── Admin User Storage ─────────────────────────────────────────────────────
