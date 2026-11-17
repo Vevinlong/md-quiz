@@ -15,7 +15,7 @@ def test_schema_version_accepts_legacy_formats(value):
             )
     assert db._get_schema_version() == 2
     db._run_migrations()
-    assert db.get_runtime_kv(db._SCHEMA_VERSION_KEY) == {"value": 2}
+    assert db.get_runtime_kv(db._SCHEMA_VERSION_KEY) == {"value": max(v for v, _, _ in db._MIGRATIONS)}
 
 
 @pytest.mark.parametrize("value", [True, -1, "bad", {}, None, 2.5])

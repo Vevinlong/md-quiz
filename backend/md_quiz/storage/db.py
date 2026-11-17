@@ -3337,6 +3337,7 @@ def delete_candidate(candidate_id: int) -> None:
  """
     with conn_scope() as conn:
         with conn.cursor() as cur:
+            cur.execute("SELECT id FROM candidate WHERE id=%s FOR UPDATE", (int(candidate_id),))
             cur.execute(sql_check, (int(candidate_id),))
             if cur.fetchone() is not None:
                 cur.execute(sql_get_name, (int(candidate_id),))
@@ -5075,6 +5076,13 @@ def _migrate_002_quiz_paper_review_status(conn):
     """
     with conn.cursor() as cur:
         cur.execute(ddl)
+
+
+@_register_migration(3, "public invitation attempt claims")
+def _migrate_003_public_attempt_claims(conn):
+    from backend.md_quiz.storage.public_attempt_store import migrate_public_attempts
+
+    migrate_public_attempts(conn)
 
 
 # ── Admin User Storage ─────────────────────────────────────────────────────

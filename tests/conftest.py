@@ -118,4 +118,9 @@ def _reset_database_state():
     with conn_scope() as conn:
         with conn.cursor() as cur:
             cur.execute(_TRUNCATE_SQL)
-    yield
+    try:
+        yield
+    finally:
+        with conn_scope() as conn:
+            with conn.cursor() as cur:
+                cur.execute(_TRUNCATE_SQL)
