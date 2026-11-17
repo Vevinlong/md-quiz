@@ -24,6 +24,7 @@
 - [MCP 能力说明](reference/mcp.md)
 - [AI 痕迹检测](reference/ai-flavor.md)
 - [答题过程监控](reference/process-monitoring.md)
+- [公开邀约单次答题与升级](reference/public-attempt-policy.md)
 - [附加题（bonus）](reference/bonus-question.md)
 - [QML 测验格式](../skills/qml-authoring/references/qml-spec.md)
 

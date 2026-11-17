@@ -356,6 +356,10 @@
 
 ## Public
 
+公开邀约的单次开卷、原卷继续、历史兼容及升级规则见[公开邀约单次答题](public-attempt-policy.md)。
+重复资格写请求返回 HTTP 409，`detail` 为 `{"code":"public_attempt_already_taken","message":"..."}`；状态查询返回 `step=unavailable`。存在可继续的原卷时返回 `redirect`。
+公开邀约开卷前与完成页的 `quiz.spec.questions` 为空，成功开卷后才返回题目；题目图片要求有效答题会话，管理员登录不受此限制。
+
 ### `GET /api/public/bootstrap`
 
 返回候选人端入口配置与功能开关。

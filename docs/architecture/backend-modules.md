@@ -65,6 +65,7 @@
 ### 候选人流程与判卷
 
 - `public_flow_service.py`：公开邀约 ensure、短信验证码发送/校验、公开邀约简历上传
+- `public_attempt_service.py`：公开邀约单次开卷资格、原卷继续、重复提示与题目资源授权；事务及历史回填由 `storage/public_attempt_store.py` 承载
 - `grading_service.py`：答卷评分、候选人评语、结构化分析
 - `resume_service.py`：简历文本抽取与结构化解析
 - `resume_ingest_service.py`：简历文件读取、解析阶段日志与 payload 装配

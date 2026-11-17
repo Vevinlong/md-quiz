@@ -84,10 +84,14 @@
 - `candidate_job_description`
   - 保存候选人与职位的多对多关联；后台创建候选人和后台简历入库必须先选择一个启用职位
   - 创建邀约时若请求未显式提供 `quiz_key`/`quiz_keys`，系统会从候选人关联的启用职位中取 `related_quizzes` 作为默认测验列表
+- `public_attempt_claim`
+  - 保存公开开卷资格及开卷身份快照，按测验、姓名和规范化手机号查重；不随单张答卷删除而释放，已删除候选人的记录不参与限制
 
 业务主数据同样已经落在 PostgreSQL，对应表结构以 `backend/md_quiz/storage/db.py:init_db()` 为准。
 
 ## 迁移说明
+
+启动时同时执行版本化数据库升级，版本保存于 `runtime_kv.db_schema_version`。迁移与版本推进使用同一事务并由数据库锁串行保护；版本 3 回填公开开卷资格。详细行为见[公开邀约单次答题与升级](../reference/public-attempt-policy.md)。
 
 历史 `storage/runtime/*.json` 只在需要兼容旧部署数据时作为一次性迁移输入源：
 
