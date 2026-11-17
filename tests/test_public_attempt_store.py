@@ -9,7 +9,9 @@ from backend.md_quiz.storage import db, public_attempt_store as store
 
 def make_attempt(*, candidate_id=None, name='资格测试', phone='13900000981', quiz_key='claim-demo', public=True):
     cid = candidate_id or db.create_candidate(name, phone)
-    token = create_assignment(quiz_key, cid, 'http://testserver', phone=phone)['token']
+    version = (db.get_quiz_definition(quiz_key) or {}).get('current_version_id')
+    token = create_assignment(quiz_key, cid, 'http://testserver', phone=phone,
+                              require_phone_verification=public, quiz_version_id=version)['token']
     assignment = db.get_assignment_record(token)
     assignment.update(status='verified', sms_verify={'verified': True, 'phone': phone})
     if public:

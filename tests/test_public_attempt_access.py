@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 
 from backend.md_quiz.storage import db
-from test_fastapi_app import _build_client, _seed_exam_with_answer_time
+from test_fastapi_app import _admin_login, _build_client, _seed_exam_with_answer_time
 from test_public_attempt_store import make_attempt
 
 
@@ -95,3 +95,61 @@ def test_deleted_candidate_old_link_blocked_and_new_candidate_can_start(monkeypa
     assert client.post(f'/api/public/attempt/{original}/enter').status_code == 409
     _, new = make_attempt()
     assert enter(client, new).json()['step'] == 'quiz'
+
+
+def test_public_questions_only_returned_after_start(monkeypatch, tmp_path):
+    client, _, token = setup_attempt(monkeypatch, tmp_path)
+    ready = client.get(f'/api/public/attempt/{token}').json()
+    assert ready['step'] == 'quiz'
+    assert ready['quiz']['spec']['questions'] == []
+    assert ready['quiz']['stats']['total_questions'] == 3
+    assignment = db.get_assignment_record(token)
+    assignment['sms_verify']['verified'] = False
+    db.save_assignment_record(token, assignment)
+    verify = client.get(f'/api/public/attempt/{token}').json()
+    assert verify['step'] == 'verify'
+    assert verify['quiz']['spec']['questions'] == []
+    assignment['sms_verify']['verified'] = True
+    assignment['status'] = 'resume_pending'
+    db.save_assignment_record(token, assignment)
+    resume = client.get(f'/api/public/attempt/{token}').json()
+    assert resume['step'] == 'resume'
+    assert resume['quiz']['spec']['questions'] == []
+    assignment['status'] = 'verified'
+    db.save_assignment_record(token, assignment)
+    assert len(enter(client, token).json()['quiz']['spec']['questions']) == 3
+    assignment = db.get_assignment_record(token)
+    assignment.update(status='graded', grading={'status': 'done'})
+    db.save_assignment_record(token, assignment)
+    done = client.get(f'/api/public/attempt/{token}').json()
+    assert done['step'] == 'done'
+    assert done['quiz']['spec']['questions'] == []
+
+
+def test_question_assets_require_active_attempt_but_display_images_remain_public(monkeypatch, tmp_path):
+    client, _, token = setup_attempt(monkeypatch, tmp_path)
+    version = db.get_quiz_definition('claim-demo')['current_version_id']
+    assets = {'assets/question.png': (b'question-image', 'image/png'),
+              'assets/welcome.png': (b'welcome-image', 'image/png')}
+    db.replace_quiz_assets('claim-demo', assets)
+    db.replace_quiz_version_assets(version, assets)
+    prefix = f'/quizzes/versions/{version}/assets/'
+    with db.conn_scope() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE quiz_version SET public_spec=jsonb_set(public_spec, '{welcome_image}', %s) WHERE id=%s",
+                        (db._json_param(prefix+'assets/welcome.png'), version))
+    assert client.get(prefix+'assets/welcome.png').status_code == 200
+    assert client.get(prefix+'assets/question.png').status_code == 403
+    assert client.get('/quizzes/claim-demo/assets/assets/question.png').status_code == 403
+    enter(client, token)
+    image = client.get(prefix+'assets/question.png')
+    assert image.status_code == 200
+    assert image.content == b'question-image'
+    assert image.headers['cache-control'] == 'private, no-store'
+    assert client.get('/quizzes/claim-demo/assets/assets/question.png').status_code == 200
+    assignment = db.get_assignment_record(token)
+    assignment.update(status='graded', grading={'status': 'done'})
+    db.save_assignment_record(token, assignment)
+    assert client.get(prefix+'assets/question.png').status_code == 403
+    _admin_login(client)
+    assert client.get(prefix+'assets/question.png').status_code == 200

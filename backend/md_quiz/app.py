@@ -21,7 +21,7 @@ from backend.md_quiz.config import (
 from backend.md_quiz.mcp import MCP_DOCS_PATH, MCP_PATH, create_mcp_server
 from backend.md_quiz.models import RuntimeConfig
 from backend.md_quiz.services import JobService, RuntimeService
-from backend.md_quiz.services import exam_helpers, runtime_bootstrap
+from backend.md_quiz.services import exam_helpers, runtime_bootstrap, public_attempt_service
 from backend.md_quiz.storage import JobStore, ProcessStore, RuntimeConfigStore
 
 
@@ -146,21 +146,29 @@ def create_app() -> FastAPI:
 
     @app.get("/quizzes/{quiz_key}/assets/{relpath:path}", include_in_schema=False)
     @app.get("/exams/{quiz_key}/assets/{relpath:path}", include_in_schema=False)
-    def public_quiz_asset(quiz_key: str, relpath: str):
+    def public_quiz_asset(quiz_key: str, relpath: str, request: Request):
+        snapshot = exam_helpers.get_exam_snapshot_for_assignment({'quiz_key': quiz_key}) or {}
+        if not public_attempt_service.asset_access_allowed(request, snapshot=snapshot, relpath=relpath):
+            return Response(status_code=403, headers={'Cache-Control': 'no-store'})
         asset = exam_helpers._resolve_quiz_asset_payload(quiz_key, relpath)
         if not asset:
             return Response(status_code=404)
         content, mime = asset
-        return Response(content=content, media_type=mime)
+        return Response(content=content, media_type=mime, headers={'Cache-Control': 'private, no-store'})
 
     @app.get("/quizzes/versions/{version_id}/assets/{relpath:path}", include_in_schema=False)
     @app.get("/exams/versions/{version_id}/assets/{relpath:path}", include_in_schema=False)
-    def public_quiz_version_asset(version_id: int, relpath: str):
+    def public_quiz_version_asset(version_id: int, relpath: str, request: Request):
+        snapshot = exam_helpers.get_quiz_version_snapshot(version_id) or {}
+        if not public_attempt_service.asset_access_allowed(
+            request, snapshot=snapshot, relpath=relpath, version_id=version_id,
+        ):
+            return Response(status_code=403, headers={'Cache-Control': 'no-store'})
         asset = exam_helpers._resolve_quiz_asset_payload_by_version(version_id, relpath)
         if not asset:
             return Response(status_code=404)
         content, mime = asset
-        return Response(content=content, media_type=mime)
+        return Response(content=content, media_type=mime, headers={'Cache-Control': 'private, no-store'})
 
     @app.get("/", include_in_schema=False)
     def index(request: Request):

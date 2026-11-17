@@ -341,7 +341,8 @@ def _build_quiz_payload(assignment: dict[str, Any], public_spec: dict[str, Any],
         "answer_time_total_seconds": int(quiz_metadata.get("answer_time_total_seconds") or 0),
         "trait": dict(quiz_metadata["trait"]),
         "exam_mode": exam_mode,
-        "spec": public_spec,
+        "spec": _display_spec(public_spec) if assignment.get('public_invite') and not (
+            assignment.get('timing') or {}).get('start_at') else public_spec,
         "stats": _compute_exam_stats(public_spec),
         "remaining_seconds": 0 if ignore_timing else runtime_jobs._remaining_seconds(assignment),
         "time_limit_seconds": 0 if ignore_timing else int(assignment.get("time_limit_seconds") or 0),
@@ -364,6 +365,11 @@ def _build_quiz_payload(assignment: dict[str, Any], public_spec: dict[str, Any],
     }
 
 
+def _display_spec(public_spec: dict) -> dict:
+    return {'welcome_image': public_spec.get('welcome_image') or '',
+            'end_image': public_spec.get('end_image') or '', 'questions': []}
+
+
 def _build_quiz_preview(assignment: dict[str, Any]) -> dict[str, Any]:
     try:
         public_spec, quiz_metadata = _load_public_quiz_bundle(assignment)
@@ -382,7 +388,7 @@ def _build_quiz_preview(assignment: dict[str, Any]) -> dict[str, Any]:
         "question_count": int(quiz_metadata.get("question_count") or 0),
         "estimated_duration_minutes": int(quiz_metadata.get("estimated_duration_minutes") or 0),
         "answer_time_total_seconds": int(quiz_metadata.get("answer_time_total_seconds") or 0),
-        "spec": public_spec,
+        "spec": _display_spec(public_spec) if assignment.get('public_invite') else public_spec,
     }
 
 
@@ -393,7 +399,7 @@ def _build_done_payload(token: str, assignment: dict[str, Any]) -> dict[str, Any
         quiz = {
             "title": str(public_spec.get("title") or "").strip(),
             "description": str(public_spec.get("description") or "").strip(),
-            "spec": public_spec,
+            "spec": _display_spec(public_spec) if assignment.get('public_invite') else public_spec,
             "estimated_duration_minutes": int(quiz_metadata["estimated_duration_minutes"]),
             "answer_time_total_seconds": int(quiz_metadata.get("answer_time_total_seconds") or 0),
         }
@@ -896,14 +902,18 @@ def _with_public_cookie(result: dict, token: str, response: Response) -> dict:
 
 @router.get("/attempt/{token}")
 def get_attempt_bootstrap(token: str, request: Request, response: Response):
-    return _with_public_cookie(_bootstrap_attempt(token, session_id=_session_id_from_request(request)), token, response)
+    result = _bootstrap_attempt(token, session_id=_session_id_from_request(request))
+    public_attempt_service.grant_asset_session(request, result)
+    return _with_public_cookie(result, token, response)
 
 
 @router.post("/attempt/{token}/enter")
 def enter_quiz(token: str, request: Request, response: Response):
     session_id = _session_id_from_request(request)
     if deps.load_assignment(token).get('public_invite'):
-        return _enter_public_quiz(token, session_id=session_id, response=response)
+        result = _enter_public_quiz(token, session_id=session_id, response=response)
+        public_attempt_service.grant_asset_session(request, result)
+        return result
     with deps.assignment_locked(token):
         assignment = deps.load_assignment(token)
         if str(assignment.get("status") or "").strip() == "expired":
@@ -962,7 +972,9 @@ def enter_quiz(token: str, request: Request, response: Response):
             assignment["status"] = "in_quiz"
             assignment["status_updated_at"] = datetime.now(timezone.utc).isoformat()
         deps.save_assignment(token, assignment)
-    return _bootstrap_attempt(token, session_id=session_id)
+    result = _bootstrap_attempt(token, session_id=session_id)
+    public_attempt_service.grant_asset_session(request, result)
+    return result
 
 
 def _enter_public_quiz(token: str, *, session_id: str, response: Response) -> dict:
