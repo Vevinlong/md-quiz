@@ -116,6 +116,13 @@ def check_identity(*, quiz_key: str, name: str, phone: str, candidate_id: int, t
                              candidate_id=candidate_id, now=datetime.now(timezone.utc))
 
 
+def identity_snapshot(token: str) -> dict | None:
+    with db.conn_scope() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute('SELECT name, phone FROM public_attempt_claim WHERE token=%s', (token,))
+            return cur.fetchone()
+
+
 def start_attempt(token: str, *, session_id: str, time_limit_seconds: int) -> dict[str, str]:
     now = datetime.now(timezone.utc)
     with db.conn_scope() as conn:
@@ -135,6 +142,7 @@ def start_attempt(token: str, *, session_id: str, time_limit_seconds: int) -> di
             from backend.md_quiz.services.validation_helpers import _normalize_phone
             name, phone = candidate['name'].strip(), _normalize_phone(candidate['phone'])
             identity_lock(cur, assignment['quiz_key'], name, phone)
+            now = datetime.now(timezone.utc)
             decision = _decision(_claims(cur, assignment['quiz_key'], name, phone), token=token,
                                  candidate_id=candidate['id'], now=now)
             if decision['action'] != 'allowed':

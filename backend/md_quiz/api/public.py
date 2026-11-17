@@ -14,7 +14,8 @@ from backend.md_quiz.config import (
     load_runtime_defaults,
 )
 from backend.md_quiz.services import exam_helpers, runtime_bootstrap, runtime_jobs, support_deps as deps
-from backend.md_quiz.services import public_flow_service
+from backend.md_quiz.services import public_flow_service, public_attempt_service
+from backend.md_quiz.storage import public_attempt_store
 from backend.md_quiz.services.request_url_helpers import external_base_url
 from backend.md_quiz.services import validation_helpers
 
@@ -575,6 +576,7 @@ def _apply_answer_action(token: str, action: AnswerActionPayload, *, session_id:
     should_reload = False
     with deps.assignment_locked(token):
         assignment = deps.load_assignment(token)
+        public_attempt_service.require_write_access(assignment)
         invite_state, _, _ = exam_helpers._invite_window_state(assignment)
         if invite_state in {"not_started", "expired"}:
             raise HTTPException(status_code=403, detail="invite_window_invalid")
@@ -767,6 +769,12 @@ def _bootstrap_attempt(token: str, *, session_id: str = "") -> dict[str, Any]:
             "integrity_notice": _integrity_notice_payload(),
         }
 
+    access = public_attempt_service.decision(assignment)
+    if access['action'] == 'blocked':
+        return public_attempt_service.unavailable(token)
+    if access['action'] == 'redirect':
+        return public_attempt_service.redirect_result(access)
+
     if status_text == "resume_pending" or candidate_id <= 0:
         return {
             "token": token,
@@ -876,14 +884,26 @@ def public_invite_qr(public_token: str, request: Request):
     return Response(content=buffer.getvalue(), media_type="image/png", headers=headers)
 
 
+def _with_public_cookie(result: dict, token: str, response: Response) -> dict:
+    if result.get('redirect'):
+        assignment = deps.load_assignment(token)
+        public_token = (assignment.get('public_invite') or {}).get('token')
+        target = str(result['redirect']).rsplit('/', 1)[-1]
+        if public_token:
+            response.set_cookie(f'public_invite_{public_token}', target, max_age=7*24*3600, samesite='lax')
+    return result
+
+
 @router.get("/attempt/{token}")
-def get_attempt_bootstrap(token: str, request: Request):
-    return _bootstrap_attempt(token, session_id=_session_id_from_request(request))
+def get_attempt_bootstrap(token: str, request: Request, response: Response):
+    return _with_public_cookie(_bootstrap_attempt(token, session_id=_session_id_from_request(request)), token, response)
 
 
 @router.post("/attempt/{token}/enter")
-def enter_quiz(token: str, request: Request):
+def enter_quiz(token: str, request: Request, response: Response):
     session_id = _session_id_from_request(request)
+    if deps.load_assignment(token).get('public_invite'):
+        return _enter_public_quiz(token, session_id=session_id, response=response)
     with deps.assignment_locked(token):
         assignment = deps.load_assignment(token)
         if str(assignment.get("status") or "").strip() == "expired":
@@ -945,6 +965,34 @@ def enter_quiz(token: str, request: Request):
     return _bootstrap_attempt(token, session_id=session_id)
 
 
+def _enter_public_quiz(token: str, *, session_id: str, response: Response) -> dict:
+    with deps.assignment_locked(token):
+        assignment = deps.load_assignment(token)
+        if assignment.get('status') == 'expired' or (assignment.get('verify') or {}).get('locked'):
+            raise HTTPException(410, detail='当前答题链接已失效')
+        if exam_helpers._invite_window_state(assignment)[0] in {'not_started', 'expired'}:
+            raise HTTPException(400, detail='当前不在可答题时间范围内')
+        if not assignment.get('candidate_id') or not (assignment.get('sms_verify') or {}).get('verified'):
+            raise HTTPException(400, detail='请先完成身份验证')
+        if not assignment.get('grading'):
+            continuation = public_attempt_service.check_flow(assignment)
+            if continuation:
+                return _with_public_cookie(continuation, token, response)
+            runtime_bootstrap._ensure_quiz_paper_for_token(token, assignment)
+            public_spec, _ = _load_public_quiz_bundle(assignment)
+            limit = exam_helpers.compute_quiz_time_limit_seconds(public_spec)
+            access = public_attempt_store.start_attempt(token, session_id=session_id, time_limit_seconds=limit)
+            if access['action'] == 'blocked':
+                raise HTTPException(409, detail={'code': public_attempt_service.REPEAT_CODE,
+                                                 'message': public_attempt_service.REPEAT_MESSAGE})
+            if access['action'] == 'redirect':
+                return _with_public_cookie(public_attempt_service.redirect_result(access), token, response)
+            if access['action'] == 'started':
+                deps.log_event('exam.enter', actor='candidate', candidate_id=assignment['candidate_id'],
+                               quiz_key=assignment['quiz_key'], token=token, meta={'public_invite': True})
+    return _bootstrap_attempt(token, session_id=session_id)
+
+
 @router.post("/sms/send")
 def public_send_sms_code(payload: SmsSendPayload):
     return public_flow_service.send_sms_code(
@@ -955,29 +1003,36 @@ def public_send_sms_code(payload: SmsSendPayload):
 
 
 @router.post("/verify")
-def public_verify(payload: VerifyPayload):
-    return public_flow_service.verify_assignment(
+def public_verify(payload: VerifyPayload, response: Response):
+    result = public_flow_service.verify_assignment(
         token=payload.token,
         name=payload.name,
         phone=payload.phone,
         sms_code=payload.sms_code,
     )
+    return _with_public_cookie(result, payload.token, response)
 
 
 @router.post("/resume/upload")
-def public_resume_upload(request: Request, token: str = "", file: UploadFile = File(...)):
+def public_resume_upload(request: Request, response: Response, token: str = "", file: UploadFile = File(...)):
     _ = request
-    return public_flow_service.upload_public_resume(token=token, file=file)
+    continuation = public_attempt_service.check_flow(deps.load_assignment(token))
+    result = continuation or public_flow_service.upload_public_resume(token=token, file=file)
+    return _with_public_cookie(result, token, response)
 
 
 @router.post("/resume/use-existing")
-def public_resume_use_existing(payload: UseExistingResumePayload):
-    return public_flow_service.use_existing_public_resume(token=payload.token)
+def public_resume_use_existing(payload: UseExistingResumePayload, response: Response):
+    continuation = public_attempt_service.check_flow(deps.load_assignment(payload.token))
+    result = continuation or public_flow_service.use_existing_public_resume(token=payload.token)
+    return _with_public_cookie(result, payload.token, response)
 
 
 @router.post("/resume/skip")
-def public_resume_skip(payload: UseExistingResumePayload):
-    return public_flow_service.skip_public_resume(token=payload.token)
+def public_resume_skip(payload: UseExistingResumePayload, response: Response):
+    continuation = public_attempt_service.check_flow(deps.load_assignment(payload.token))
+    result = continuation or public_flow_service.skip_public_resume(token=payload.token)
+    return _with_public_cookie(result, payload.token, response)
 
 
 @router.post("/answers/{token}")
@@ -1033,6 +1088,7 @@ def public_submit(token: str):
             raise HTTPException(status_code=410, detail="当前链接已失效")
         if assignment.get("grading"):
             return {"ok": True, "redirect": f"/done/{token}"}
+        public_attempt_service.require_write_access(assignment)
         now = datetime.now(timezone.utc)
         public_spec, _quiz_metadata = _load_public_quiz_bundle(assignment)
         questions = list(public_spec.get("questions") or [])

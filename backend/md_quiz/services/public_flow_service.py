@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 
-from backend.md_quiz.services import exam_helpers, resume_ingest_service, runtime_bootstrap, runtime_jobs
+from backend.md_quiz.services import exam_helpers, resume_ingest_service, runtime_bootstrap, runtime_jobs, public_attempt_service
 from backend.md_quiz.services.request_url_helpers import external_base_url
 from backend.md_quiz.services import support_deps as deps
 from backend.md_quiz.services import validation_helpers
@@ -145,7 +145,9 @@ def ensure_public_invite(public_token: str, request: Request) -> JSONResponse:
         try:
             with deps.assignment_locked(existing):
                 assignment = deps.load_assignment(existing)
-            if str(assignment.get("quiz_key") or "").strip() == quiz_key:
+            candidate = deps.get_candidate(int(assignment.get("candidate_id") or 0)) if assignment.get("candidate_id") else None
+            deleted = bool(assignment.get("candidate_id")) and (not candidate or candidate.get("deleted_at"))
+            if str(assignment.get("quiz_key") or "").strip() == quiz_key and not deleted:
                 response = JSONResponse({"ok": True, "token": existing, "redirect": f"/t/{existing}"})
                 response.set_cookie(cookie_name, existing, max_age=7 * 24 * 3600, samesite="lax")
                 return response
@@ -169,17 +171,14 @@ def ensure_public_invite(public_token: str, request: Request) -> JSONResponse:
     if not token:
         raise HTTPException(status_code=500, detail="创建公开邀约失败")
 
-    try:
-        with deps.assignment_locked(token):
-            assignment = deps.load_assignment(token)
-            assignment["public_invite"] = {
-                "token": token_value,
-                "quiz_key": quiz_key,
-                "quiz_version_id": quiz_version_id,
-            }
-            deps.save_assignment(token, assignment)
-    except Exception:
-        pass
+    with deps.assignment_locked(token):
+        assignment = deps.load_assignment(token)
+        assignment["public_invite"] = {
+            "token": token_value,
+            "quiz_key": quiz_key,
+            "quiz_version_id": quiz_version_id,
+        }
+        deps.save_assignment(token, assignment)
 
     response = JSONResponse({"ok": True, "token": token, "redirect": f"/t/{token}"})
     response.set_cookie(cookie_name, token, max_age=7 * 24 * 3600, samesite="lax")
@@ -499,7 +498,8 @@ def verify_assignment(*, token: str, name: str = "", phone: str = "", sms_code: 
         )
     except Exception:
         pass
-    return {"ok": True, "redirect": redirect_to or f"/quiz/{token}"}
+    continuation = public_attempt_service.check_flow(assignment)
+    return continuation or {"ok": True, "redirect": redirect_to or f"/quiz/{token}"}
 
 
 def upload_public_resume(*, token: str, file: UploadFile) -> dict[str, Any]:

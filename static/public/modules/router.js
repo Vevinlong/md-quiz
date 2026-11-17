@@ -397,6 +397,11 @@ export function createPublicRouterModule() {
 
           async loadAttempt(token) {
             const data = await this.api(`/api/public/attempt/${encodeURIComponent(token)}`);
+            if (data.redirect) {
+              history.replaceState({}, "", data.redirect);
+              await this.syncRoute(data.redirect);
+              return;
+            }
             this.logProcessSignalsResponse("attempt-response", data);
             this.state = data || this.state;
             await this.syncFromState();

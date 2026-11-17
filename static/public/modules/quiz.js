@@ -250,6 +250,11 @@ export function createPublicQuizModule() {
             const data = await this.api(`/api/public/attempt/${encodeURIComponent(this.route.token)}/enter`, {
               method: "POST",
             });
+            if (data.redirect) {
+              history.replaceState({}, "", data.redirect);
+              await this.syncRoute(data.redirect);
+              return;
+            }
             this.state = data;
             await this.syncFromState();
           },

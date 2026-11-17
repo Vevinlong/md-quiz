@@ -14,11 +14,23 @@ export function createPublicApiModule() {
             const text = await response.text();
             const data = text ? JSON.parse(text) : {};
             if (!response.ok) {
-              const message = data.detail || data.error || "请求失败";
+              const detail = data.detail;
+              const message = (typeof detail === "object" ? detail?.message : detail) || data.error || "请求失败";
+              if (detail?.code === "public_attempt_already_taken") {
+                this.state = {
+                  token: this.route.token,
+                  step: "unavailable",
+                  assignment: {},
+                  unavailable: { code: detail.code, title: "无法重复作答", message },
+                };
+                await this.syncFromState();
+              }
               if (manageState) {
                 this.error = message;
               }
-              throw new Error(message);
+              const error = new Error(message);
+              error.code = detail?.code || "";
+              throw error;
             }
             if (manageState) {
               this.error = "";
