@@ -31,6 +31,14 @@ def test_public_view_fragments_exist() -> None:
         assert (ROOT / "static" / "public" / "views" / name).exists(), name
 
 
+def test_public_start_view_uses_integrity_notice_visibility_rule() -> None:
+    source = (ROOT / "static" / "public" / "views" / "start.html").read_text(encoding="utf-8")
+
+    assert 'x-show="showStartIntegrityNotice()"' in source
+    assert 'x-show="showStartIntegrityNotice() && !integrityAcknowledged"' in source
+    assert ':disabled="!integrityAcknowledged"' in source
+
+
 def test_unavailable_view_only_shows_configured_invite_dates() -> None:
     source = (ROOT / "static" / "public" / "views" / "unavailable.html").read_text(encoding="utf-8")
 

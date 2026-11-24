@@ -411,6 +411,11 @@ export function createPublicRouterModule() {
       return (this.state && typeof this.state === "object" && this.state.integrity_notice) || {};
     },
 
+    showStartIntegrityNotice() {
+      const isPublicVerification = this.state?.step === "verify" && this.state.verify?.mode === "public_identity";
+      return Boolean(this.integrityNotice().enabled) && !isPublicVerification;
+    },
+
     integrityAckKey() {
       const token = String(this.state?.token || "").trim();
       return `integrity_ack_${token || "unknown"}`;
@@ -422,9 +427,10 @@ export function createPublicRouterModule() {
         window.clearInterval(this.integrityAckTimer);
         this.integrityAckTimer = null;
       }
-      if (!notice.enabled) {
-        this.integrityAckEnabled = true;
-        this.integrityAcknowledged = true;
+      if (!this.showStartIntegrityNotice()) {
+        this.integrityAckCountdown = 0;
+        this.integrityAckEnabled = !notice.enabled;
+        this.integrityAcknowledged = !notice.enabled;
         return;
       }
       if (sessionStorage.getItem(this.integrityAckKey()) === "1") {
