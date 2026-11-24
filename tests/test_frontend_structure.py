@@ -31,6 +31,15 @@ def test_public_view_fragments_exist() -> None:
         assert (ROOT / "static" / "public" / "views" / name).exists(), name
 
 
+def test_unavailable_view_only_shows_configured_invite_dates() -> None:
+    source = (ROOT / "static" / "public" / "views" / "unavailable.html").read_text(encoding="utf-8")
+
+    assert 'x-show="state.invite_window?.start_date || state.invite_window?.end_date"' in source
+    for field in ("start_date", "end_date"):
+        assert f'x-show="state.invite_window?.{field}"' in source
+        assert f'x-text="state.invite_window?.{field}"' in source
+
+
 def test_css_build_script_produces_bundles() -> None:
     subprocess.run(
         ["node", "static/scripts/build-admin-css.cjs"],
