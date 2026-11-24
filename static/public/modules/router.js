@@ -224,6 +224,7 @@ export function createPublicRouterModule() {
           this.logProcessSignalsState("state");
           this.clearAutosaveTimer();
           this.stopQuestionTimer();
+          this.stopTotalTimer();
           this.verifySubmitting = false;
           if (this.state.step !== "verify") {
             this.resetSmsState();

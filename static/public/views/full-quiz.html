@@ -99,15 +99,17 @@
       <button
         type="button"
         @click="showConfirmSubmit()"
-        class="mt-2 rounded-lg bg-emerald-500 px-6 py-2 text-sm font-semibold text-white transition hover:bg-emerald-400"
+        :disabled="Boolean(totalTimeoutStatus)"
+        class="mt-2 rounded-lg bg-emerald-500 px-6 py-2 text-sm font-semibold text-white transition hover:bg-emerald-400 disabled:opacity-50"
       >交卷</button>
+      <p role="status" class="text-center text-xs text-slate-500" x-show="totalTimeoutStatus" x-text="totalTimeoutStatus"></p>
     </div>
   </aside>
 
   <!-- ── Right: questions card ── -->
   <div class="flex-1 overflow-y-auto rounded-2xl border no-scrollbar"
     :class="pageTheme === 'light' ? 'border-slate-200 bg-white/90 shadow-lg shadow-slate-200/50' : 'border-white/10 bg-slate-950/40'">
-    <div class="px-4 py-4 sm:px-6 sm:py-6">
+    <div :inert="totalTimeoutStatus ? '' : null" class="px-4 py-4 sm:px-6 sm:py-6">
     <div class="mx-auto max-w-3xl space-y-10">
       <template x-for="(group, gi) in questionGroups()" :key="gi">
         <div>

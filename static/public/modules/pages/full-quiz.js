@@ -215,7 +215,7 @@ export function createPublicFullQuizModule() {
     // ── answer actions ──
 
     async saveAnswer(question, value) {
-      if (!question || !this.route.token) return;
+      if (!question || !this.route.token || this.totalTimeoutStatus) return;
       const qid = String(question.qid || "");
       if (!qid) return;
       this.actionBusy = true;
@@ -326,6 +326,7 @@ export function createPublicFullQuizModule() {
     confirmSubmitLoading: false,
 
     showConfirmSubmit() {
+      if (this.totalTimeoutStatus) return;
       this.confirmSubmitVisible = true;
     },
 
@@ -334,7 +335,7 @@ export function createPublicFullQuizModule() {
     },
 
     async confirmSubmit() {
-      if (this.confirmSubmitLoading) return;
+      if (this.confirmSubmitLoading || this.totalTimeoutStatus) return;
       this.confirmSubmitLoading = true;
       // Clear all auto-save debounce timers to prevent post-submit saves
       Object.values(this._shortTimers || {}).forEach(t => window.clearTimeout(t));
@@ -376,17 +377,54 @@ export function createPublicFullQuizModule() {
 
     totalRemainingSeconds: 0,
     totalTimer: null,
+    totalTimeoutStatus: "",
 
     startTotalTimer() {
       this.stopTotalTimer();
-      const remaining = Number(this.state?.quiz?.remaining_seconds || 0);
-      if (remaining <= 0) return;
-      this.totalRemainingSeconds = remaining;
-      this.totalTimer = window.setInterval(() => {
-        if (this.totalRemainingSeconds > 0) {
-          this.totalRemainingSeconds--;
+      this.totalTimeoutStatus = "";
+      this.totalRemainingSeconds = 0;
+      if (this.timingIgnored() || !(Number(this.state.quiz?.time_limit_seconds) > 0)) return;
+
+      const token = this.route.token;
+      const deadline = performance.now() + Math.max(0, Number(this.state.quiz.remaining_seconds) || 0) * 1000;
+      let checking = false;
+      let retryAt = deadline;
+      const isCurrent = () => this.totalTimer === timer && this.viewCard === "full-quiz" && this.route.token === token;
+      const tick = async () => {
+        if (!isCurrent()) return;
+        const now = performance.now();
+        this.totalRemainingSeconds = Math.max(0, Math.ceil((deadline - now) / 1000));
+        if (this.totalRemainingSeconds > 0 || checking || now < retryAt) return;
+
+        this.totalTimeoutStatus ||= "答题时间已到，正在确认交卷…";
+        this.hideConfirmSubmit();
+        checking = true;
+        const controller = new AbortController();
+        const requestTimeout = window.setTimeout(() => controller.abort(), 8000);
+        try {
+          const data = await this.api(`/api/public/attempt/${encodeURIComponent(token)}`, {
+            manageState: false,
+            signal: controller.signal,
+          });
+          if (!isCurrent()) return;
+          if (data.step === "done") {
+            this.error = "";
+            this.state = data;
+            await this.syncFromState();
+          } else {
+            this.totalTimeoutStatus = "答题时间已到，正在确认交卷…";
+          }
+        } catch (_error) {
+          if (isCurrent()) this.totalTimeoutStatus = "暂未确认交卷，正在重试…";
+        } finally {
+          window.clearTimeout(requestTimeout);
+          retryAt = performance.now() + 3000;
+          checking = false;
         }
-      }, 1000);
+      };
+      const timer = window.setInterval(tick, 1000);
+      this.totalTimer = timer;
+      void tick();
     },
 
     stopTotalTimer() {
