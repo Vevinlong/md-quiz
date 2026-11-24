@@ -545,11 +545,12 @@ def test_delete_exam_domain_data_by_quiz_key_removes_exam_related_rows(monkeypat
     assert get_quiz_archive_by_token("cleanup-token") is None
 
 
-def _seed_exam_with_answer_time(quiz_key: str) -> int:
+def _seed_exam_with_answer_time(quiz_key: str, *, exam_mode: str = "linear") -> int:
     spec = {
         "id": quiz_key,
         "title": "答题时长演示",
         "description": "用于验证 answer_time 累计时长。",
+        "exam_mode": exam_mode,
         "tags": ["timing", "answer-time"],
         "schema_version": 2,
         "format": "qml-v2",
@@ -585,6 +586,7 @@ def _seed_exam_with_answer_time(quiz_key: str) -> int:
         "id": quiz_key,
         "title": "答题时长演示",
         "description": "用于验证 answer_time 累计时长。",
+        "exam_mode": exam_mode,
         "tags": ["timing", "answer-time"],
         "schema_version": 2,
         "format": "qml-v2",

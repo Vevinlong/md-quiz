@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -7,9 +7,9 @@ from test_fastapi_app import _admin_login, _build_client, _seed_exam_with_answer
 from test_public_attempt_store import make_attempt
 
 
-def setup_attempt(monkeypatch, tmp_path):
+def setup_attempt(monkeypatch, tmp_path, *, exam_mode='linear'):
     client = _build_client(monkeypatch, tmp_path)
-    _seed_exam_with_answer_time('claim-demo')
+    _seed_exam_with_answer_time('claim-demo', exam_mode=exam_mode)
     cid, token = make_attempt()
     return client, cid, token
 
@@ -57,6 +57,29 @@ def test_resume_paths_return_to_existing_public_attempt(monkeypatch, tmp_path, e
         response = client.post(f'/api/public/{endpoint}', json={'token': new})
     assert response.status_code == 200
     assert response.json()['redirect'] == f'/quiz/{original}'
+
+
+@pytest.mark.parametrize('leave_blank', [False, True])
+def test_full_quiz_status_check_collects_unfinished_attempt(monkeypatch, tmp_path, leave_blank):
+    client, _, token = setup_attempt(monkeypatch, tmp_path, exam_mode='full')
+    assert enter(client, token).json()['quiz']['exam_mode'] == 'full'
+    if not leave_blank:
+        saved = client.post(f'/api/public/answers/{token}', json={
+            'question_id': 'Q1', 'answer': 'A', 'session_id': 'claim-session',
+        })
+        assert saved.status_code == 200
+    assignment = db.get_assignment_record(token)
+    elapsed = timedelta(seconds=assignment['time_limit_seconds'] + 1)
+    assignment['timing']['start_at'] = (datetime.now(timezone.utc) - elapsed).isoformat()
+    db.save_assignment_record(token, assignment)
+
+    response = client.get(f'/api/public/attempt/{token}')
+    assert response.status_code == 200
+    assert response.json()['step'] == 'done'
+    collected = db.get_assignment_record(token)
+    assert collected['timing']['end_at']
+    assert collected['grading']
+    assert collected['answers'] == ({} if leave_blank else {'Q1': 'A'})
 
 
 def test_completed_empty_public_attempt_blocks_new_attempt(monkeypatch, tmp_path):
