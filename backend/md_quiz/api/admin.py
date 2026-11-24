@@ -988,21 +988,6 @@ def _serialize_exam_detail(
     }
 
 
-def _parse_candidate_query_dates(raw: str, *, end_of_day: bool = False) -> datetime | None:
-    text = str(raw or "").strip()
-    if not text:
-        return None
-    try:
-        parsed = datetime.fromisoformat(text)
-    except Exception:
-        return None
-    if text.count("-") == 2 and "T" not in text and " " not in text:
-        if end_of_day:
-            return parsed.replace(hour=23, minute=59, second=59, microsecond=999999)
-        return parsed.replace(hour=0, minute=0, second=0, microsecond=0)
-    return parsed
-
-
 def _candidate_attempt_results(candidate: dict[str, Any]) -> list[dict[str, Any]]:
     phone = str(candidate.get("phone") or "").strip()
     if not phone:

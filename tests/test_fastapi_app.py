@@ -3096,6 +3096,44 @@ def test_admin_assignments_list_supports_pagination_with_filters(monkeypatch, tm
     assert page_1_tokens.isdisjoint(page_2_tokens)
 
 
+def test_admin_candidates_created_date_filters(monkeypatch, tmp_path):
+    client = _build_client(monkeypatch, tmp_path)
+    _admin_login(client)
+    today = datetime.now().date()
+    old_date = (today - timedelta(days=60)).isoformat()
+    older = create_candidate("旧候选人", "13900000031")
+    recent = create_candidate("近期候选人", "13900000032")
+    deleted = create_candidate("已删除候选人", "13900000033")
+    with conn_scope() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE candidate SET created_at=%s WHERE id=%s", (old_date + " 23:59:59.999999", older))
+            cur.execute("UPDATE candidate SET deleted_at=NOW() WHERE id=%s", (deleted,))
+
+    def fetch(**params):
+        response = client.get("/api/admin/candidates", params=params)
+        assert response.status_code == 200
+        payload = response.json()
+        return {item["id"] for item in payload["items"]}, payload["filters"]
+
+    ids, filters = fetch()
+    assert ids == {recent}
+    assert filters["created_from"] == (today - timedelta(days=29)).isoformat()
+    assert filters["created_to"] == today.isoformat()
+    ids, filters = fetch(use_default_dates="false")
+    assert ids == {older, recent}
+    assert filters["created_from"] == filters["created_to"] == ""
+    assert fetch(use_default_dates="false", created_to=old_date)[0] == {older}
+    assert fetch(use_default_dates="false", created_from=today.isoformat())[0] == {recent}
+    assert fetch(created_from=old_date, created_to=old_date)[0] == {older}
+    assert fetch(use_default_dates="false", q="旧候选人")[0] == {older}
+
+    for params in ({"created_from": "2026-02-30"}, {"created_to": "20260228"},
+                   {"created_from": today.isoformat(), "created_to": old_date}):
+        response = client.get("/api/admin/candidates", params=params)
+        assert response.status_code == 400
+        assert "日期" in response.json()["detail"]
+
+
 def test_admin_candidates_list_exposes_attempt_summary_and_uses_page_offset(monkeypatch, tmp_path):
     client = _build_client(monkeypatch, tmp_path)
     version_id = _seed_exam_with_metadata("candidate-list-summary-demo")
@@ -3158,7 +3196,7 @@ def test_admin_candidates_list_exposes_attempt_summary_and_uses_page_offset(monk
 
     summary_response = client.get("/api/admin/candidates?q=候选人列表摘要")
     page_1_response = client.get("/api/admin/candidates?page=1")
-    page_2_response = client.get("/api/admin/candidates?page=2")
+    page_2_response = client.get("/api/admin/candidates?page=2&use_default_dates=false")
 
     assert summary_response.status_code == 200
     summary_payload = summary_response.json()

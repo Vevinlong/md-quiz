@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from urllib.parse import quote
 
@@ -129,12 +129,21 @@ def get_candidates(
     created_from: str = "",
     created_to: str = "",
     page: int = 1,
+    use_default_dates: bool = True,
 ):
     shared._require_admin(request)
-    created_from_raw = str(created_from or "").strip() or (datetime.now().date() - timedelta(days=29)).isoformat()
-    created_to_raw = str(created_to or "").strip() or datetime.now().date().isoformat()
-    parsed_from = shared._parse_candidate_query_dates(created_from_raw, end_of_day=False)
-    parsed_to = shared._parse_candidate_query_dates(created_to_raw, end_of_day=True)
+    created_from_raw = created_from.strip()
+    created_to_raw = created_to.strip()
+    if use_default_dates:
+        today = datetime.now().date()
+        created_from_raw = created_from_raw or (today - timedelta(days=29)).isoformat()
+        created_to_raw = created_to_raw or today.isoformat()
+    start_date = _parse_candidate_date(created_from_raw, "开始日期")
+    end_date = _parse_candidate_date(created_to_raw, "结束日期")
+    if start_date and end_date and start_date > end_date:
+        raise shared.HTTPException(status_code=400, detail="开始日期不能晚于结束日期")
+    parsed_from = datetime.combine(start_date, time.min) if start_date else None
+    parsed_to = datetime.combine(end_date, time.max) if end_date else None
     per_page = 20
     total = shared.deps.count_candidates(query=q or None, created_from=parsed_from, created_to=parsed_to)
     total_pages = max(1, (total + per_page - 1) // per_page)
@@ -159,6 +168,18 @@ def get_candidates(
             "created_to": created_to_raw,
         },
     }
+
+
+def _parse_candidate_date(value: str, label: str) -> date | None:
+    if not value:
+        return None
+    try:
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() == value:
+            return parsed
+    except ValueError:
+        pass
+    raise shared.HTTPException(status_code=400, detail=f"{label}无效，请使用 YYYY-MM-DD 格式")
 
 
 @router.post("/candidates", status_code=status.HTTP_201_CREATED)

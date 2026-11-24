@@ -154,6 +154,8 @@
 
 返回候选人列表、最近答题简报与筛选条件。列表项会包含 `default_quiz_key` 与 `default_quiz_keys`，用于创建邀约时按候选人默认带出试题。
 
+`created_from` 和 `created_to` 按创建日期筛选（`YYYY-MM-DD`，包含当日），响应的 `filters` 返回实际生效的范围。默认补齐最近 30 天的起止日期（含当天）；传 `use_default_dates=false` 后，留空的一侧不限，双侧留空查询全部未删除候选人。无效日期或开始晚于结束返回 HTTP 400。`q` 搜索和分页在所有日期范围下均生效。
+
 ### `POST /api/admin/candidates`
 
 创建候选人。请求体必须包含 `name`、`phone` 和非空 `job_description_id`，创建成功后会写入候选人与职位的关联。
