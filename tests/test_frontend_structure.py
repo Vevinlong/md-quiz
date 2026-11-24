@@ -160,6 +160,16 @@ def test_admin_candidates_module_uses_page_query_param() -> None:
     assert "scheduleCandidatesReloadFromFirstPage" in source
 
 
+def test_admin_candidates_page_exposes_creation_date_filters() -> None:
+    source = (ROOT / "static" / "admin" / "pages" / "candidates.html").read_text(encoding="utf-8")
+
+    for field in ("created_from", "created_to"):
+        assert f''':value="filters.candidates.{field}" @input="setCandidateDate('{field}', $event.target)" type="date"''' in source
+    assert '@click="resetCandidateFilters"' in source
+    assert 'role="status" x-show="candidateDateError()"' in source
+    assert "不限日期" in source
+
+
 def test_admin_candidates_page_exposes_attempt_summary() -> None:
     html_source = (ROOT / "static" / "admin" / "pages" / "candidates.html").read_text(encoding="utf-8")
     js_source = (ROOT / "static" / "admin" / "modules" / "pages" / "candidates.js").read_text(encoding="utf-8")

@@ -763,20 +763,59 @@ export function createAdminCandidatesModule() {
 
     scheduleCandidatesReloadFromFirstPage() {
       window.clearTimeout(this.candidatesFilterTimer);
+      this.candidatesRequestId += 1;
       this.candidatesFilterTimer = window.setTimeout(() => {
         this.candidatesFilterTimer = null;
         this.loadCandidates({ page: 1 });
       }, 220);
     },
 
+    candidateDateError() {
+      const { created_from: from, created_to: to } = this.filters.candidates;
+      if (Object.values(this.candidateDateInvalid).some(Boolean)) return "请输入有效的创建日期";
+      return from && to && from > to ? "开始日期不能晚于结束日期" : "";
+    },
+
+    setCandidateDate(field, input) {
+      const filters = this.filters.candidates;
+      filters[field] = input.value;
+      filters.use_default_dates = false;
+      this.candidateDateInvalid[field] = input.validity.badInput
+        || Boolean(input.value && !/^\d{4}-\d{2}-\d{2}$/.test(input.value));
+      this.scheduleCandidatesReloadFromFirstPage();
+    },
+
+    resetCandidateFilters() {
+      Object.assign(this.filters.candidates, {
+        q: "", created_from: "", created_to: "", use_default_dates: false,
+      });
+      this.candidateDateInvalid = { created_from: false, created_to: false };
+      this.$refs.candidateCreatedFrom.value = "";
+      this.$refs.candidateCreatedTo.value = "";
+      return this.reloadCandidatesFromFirstPage();
+    },
+
     async loadCandidates({ quiet = false, page = null } = {}) {
-      await this.loadCandidateJobDescriptionOptions({ quiet: true });
+      if (this.candidateDateError()) return;
+      const requestId = ++this.candidatesRequestId;
+      const { q, created_from, created_to, use_default_dates } = this.filters.candidates;
       const query = new URLSearchParams();
       const nextPage = this.normalizeCandidatesPage(page, this.candidates?.page || 1);
       query.set("page", String(nextPage));
-      if (this.filters.candidates.q) query.set("q", this.filters.candidates.q);
+      if (q) query.set("q", q);
+      if (!use_default_dates) {
+        query.set("use_default_dates", "false");
+        if (created_from) query.set("created_from", created_from);
+        if (created_to) query.set("created_to", created_to);
+      }
+      await this.loadCandidateJobDescriptionOptions({ quiet: true });
+      if (requestId !== this.candidatesRequestId) return;
       const data = await this.api(`/api/admin/candidates?${query.toString()}`, { quiet });
-      if (!data) return;
+      if (!data || requestId !== this.candidatesRequestId) return;
+      if (use_default_dates) {
+        this.filters.candidates.created_from = data.filters.created_from;
+        this.filters.candidates.created_to = data.filters.created_to;
+      }
       this.candidates = {
         ...(this.candidates || {}),
         items: Array.isArray(data?.items) ? data.items : [],

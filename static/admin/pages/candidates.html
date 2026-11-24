@@ -24,12 +24,12 @@
     x-show="adminCompactPanelVisible('candidates', 'list')"
     class="admin-candidate-list admin-surface admin-edge-panel overflow-hidden rounded-3xl border border-white/70 bg-white/82 shadow-[var(--admin-shadow)] backdrop-blur-xl"
   >
-    <div class="flex flex-col gap-3 px-5 py-5 lg:flex-row lg:items-center lg:justify-between">
+    <div class="flex flex-col gap-3 px-5 py-5">
       <div>
         <h2 class="text-xl font-semibold tracking-[-0.03em] text-slate-900">候选人</h2>
         <p class="mt-1 text-sm text-slate-600">支持搜索、创建、详情查看与简历入库。</p>
       </div>
-      <div x-data="{ composing: false }" class="min-w-0 w-full lg:w-[20rem]">
+      <div x-data="{ composing: false }" class="flex flex-wrap items-end gap-2">
         <input
           x-model="filters.candidates.q"
           @input="if (!composing) scheduleCandidatesReloadFromFirstPage()"
@@ -37,10 +37,22 @@
           @compositionstart="composing = true"
           @compositionend="composing = false; scheduleCandidatesReloadFromFirstPage()"
           @keydown.enter.prevent="if (!composing) $event.target.blur()"
-          class="min-w-0 w-full rounded-lg border border-blue-100 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-blue-300"
+          class="h-9 w-full min-w-0 rounded-lg border border-blue-100 bg-white px-3 text-sm outline-none transition focus:border-blue-300 xl:w-48"
           placeholder="搜索姓名/手机号"
+          aria-label="搜索姓名或手机号"
         />
+        <label class="grid min-w-0 grow basis-32 gap-1 text-xs text-slate-600">
+          创建日期起
+          <input x-ref="candidateCreatedFrom" :value="filters.candidates.created_from" @input="setCandidateDate('created_from', $event.target)" type="date" aria-describedby="candidate-date-error" :aria-invalid="Boolean(candidateDateError())" class="h-9 w-full min-w-0 rounded-lg border border-blue-100 bg-white px-1.5 text-xs outline-none transition focus:border-blue-300" />
+        </label>
+        <label class="grid min-w-0 grow basis-32 gap-1 text-xs text-slate-600">
+          创建日期止
+          <input x-ref="candidateCreatedTo" :value="filters.candidates.created_to" @input="setCandidateDate('created_to', $event.target)" type="date" aria-describedby="candidate-date-error" :aria-invalid="Boolean(candidateDateError())" class="h-9 w-full min-w-0 rounded-lg border border-blue-100 bg-white px-1.5 text-xs outline-none transition focus:border-blue-300" />
+        </label>
+        <button @click="resetCandidateFilters" type="button" aria-label="重置筛选" title="重置筛选" class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-lg font-semibold leading-none text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700">↺</button>
       </div>
+      <p id="candidate-date-error" role="status" x-show="candidateDateError()" x-text="candidateDateError()" class="text-xs text-red-700"></p>
+      <p x-show="!candidateDateError() && !filters.candidates.use_default_dates && !filters.candidates.created_from && !filters.candidates.created_to" class="text-xs text-slate-600">不限日期</p>
     </div>
 
     <div class="admin-candidate-items divide-y divide-blue-100/70 border-t border-blue-100/70">
