@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from io import BytesIO
 from unicodedata import category, normalize
@@ -242,4 +243,8 @@ def batch(request: Request, rows, *, scope, quiz_key):
     if output.tell() > MAX_BYTES:
         raise HTTPException(413, LIMIT_MESSAGE)
     _audit(request, scope=scope, count=len(rows), quiz_key=quiz_key)
-    return _attachment(output.getvalue(), "attempts.zip", "application/zip")
+    timestamp = datetime.now(timezone(timedelta(hours=8))).strftime("%Y%m%d-%H%M%S")
+    quiz_name = _filename_part(quiz_key, "quiz", limit=104)
+    filename = f"{quiz_name}-{timestamp}.zip"
+    fallback = None if re.fullmatch(r"[A-Za-z0-9_.-]+", filename) else f"quiz-{timestamp}.zip"
+    return _attachment(output.getvalue(), filename, "application/zip", fallback=fallback)

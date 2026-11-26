@@ -250,7 +250,7 @@
 - `GET /api/admin/assignments/export`：必须指定 `quiz_key`，复用列表筛选（不使用 `page` 或 `handled`）。
 - `GET /api/admin/quiz-analytics/{quiz_key}/export`：导出当前测验，复用分析详情的日期和版本参数，也接受 `score_filter_score_max`、`score_filter_start`、`score_filter_end` 和 `trait_filter_combination`。
 
-批量请求返回 ZIP，只包含判卷结束且复核未标记的答卷，每份一个 Markdown。没有匹配项返回 `404`，超过 100 份或 20 MiB 返回 `413`，不会返回部分结果。单份及 ZIP 内文件按 `测验ID-姓名-电话-最终得分.md` 命名，ZIP 内重名时加答卷编号。姓名和电话仅用于文件名，不写入导出审计或正文的独立字段。正文使用已有智能评价和人工复核结果，不包含岗位说明、简历或邀约链接。
+批量请求返回 `测验ID-yyyyMMdd-HHmmss.zip`（北京时间、24 小时制），只包含判卷结束且复核未标记的答卷，每份一个 Markdown。没有匹配项返回 `404`，超过 100 份或 20 MiB 返回 `413`，不会返回部分结果。单份及 ZIP 内文件按 `测验ID-姓名-电话-最终得分.md` 命名，ZIP 内重名时加答卷编号。姓名和电话仅用于文件名，不写入导出审计或正文的独立字段。正文使用已有智能评价和人工复核结果，不包含岗位说明、简历或邀约链接。
 
 ### `POST /api/admin/assignments`
 

@@ -2407,8 +2407,15 @@ def test_admin_attempt_batch_export_uses_quiz_and_review_scope(monkeypatch, tmp_
     assert client.get(f"{analytics}/export", params={**params, "score_filter_score_max": 100,
                       "score_filter_start": 6, "score_filter_end": 9}).status_code == 404
     for url in ("/api/admin/assignments/export", f"{analytics}/export"):
+        export_tz = timezone(timedelta(hours=8))
+        before = datetime.now(export_tz).replace(microsecond=0)
         result = client.get(url, params=params)
+        after = datetime.now(export_tz).replace(microsecond=0)
         assert result.status_code == 200, result.text if not result.ok else ""
+        match = re.fullmatch(rf'attachment; filename="{key}-(\d{{8}}-\d{{6}})\.zip"',
+                             result.headers["content-disposition"])
+        assert match
+        assert before <= datetime.strptime(match[1], "%Y%m%d-%H%M%S").replace(tzinfo=export_tz) <= after
         with ZipFile(BytesIO(result.content)) as archive:
             stem = f"{key}-测试_候选人 A-13900000101-5"
             filenames = archive.namelist()
