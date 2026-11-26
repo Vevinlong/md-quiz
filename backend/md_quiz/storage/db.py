@@ -3630,6 +3630,13 @@ WHERE quiz_key=%s AND quiz_version_id IS NULL
             return int(cur.rowcount or 0)
 
 
+_QUIZ_PAPER_JOB_MATCH = """EXISTS (
+    SELECT 1 FROM candidate_job_description cjd
+    JOIN job_description jd ON jd.id = cjd.job_description_id AND jd.deleted_at IS NULL
+    WHERE cjd.candidate_id = ep.candidate_id AND cjd.job_description_id = %s
+)"""
+
+
 def _append_quiz_paper_filters(
     where: list[str],
     params: list[Any],
@@ -3646,7 +3653,11 @@ def _append_quiz_paper_filters(
     answer_from: str | None = None,
     answer_to: str | None = None,
     include_unstarted_direct: bool = False,
+    job_description_id: int | None = None,
 ) -> None:
+    if job_description_id is not None:
+        where.append(_QUIZ_PAPER_JOB_MATCH)
+        params.append(job_description_id)
     q = str(query or "").strip()
     if q:
         ql = f"%{q}%"
@@ -3739,6 +3750,7 @@ def list_quiz_papers(
     include_unstarted_direct: bool = False,
     limit: int | None = None,
     offset: int = 0,
+    job_description_id: int | None = None,
 ) -> list[dict[str, Any]]:
     sql = """
   SELECT
@@ -3783,6 +3795,7 @@ def list_quiz_papers(
         answer_from=answer_from,
         answer_to=answer_to,
         include_unstarted_direct=include_unstarted_direct,
+        job_description_id=job_description_id,
     )
     if where:
         sql += " WHERE " + " AND ".join(where)
@@ -4778,6 +4791,7 @@ def count_quiz_papers(
     answer_from: str | None = None,
     answer_to: str | None = None,
     include_unstarted_direct: bool = False,
+    job_description_id: int | None = None,
 ) -> int:
     sql = """
  SELECT COUNT(*)
@@ -4801,6 +4815,7 @@ def count_quiz_papers(
         answer_from=answer_from,
         answer_to=answer_to,
         include_unstarted_direct=include_unstarted_direct,
+        job_description_id=job_description_id,
     )
     if where:
         sql += " WHERE " + " AND ".join(where)
@@ -4823,6 +4838,7 @@ def count_unhandled_finished_quiz_papers(
     invite_end_to: str | None = None,
     answer_from: str | None = None,
     answer_to: str | None = None,
+    job_description_id: int | None = None,
 ) -> int:
     sql = """
  SELECT COUNT(*)
@@ -4845,6 +4861,7 @@ def count_unhandled_finished_quiz_papers(
         invite_end_to=invite_end_to,
         answer_from=answer_from,
         answer_to=answer_to,
+        job_description_id=job_description_id,
     )
     sql += " WHERE " + " AND ".join(where)
     with conn_scope() as conn:
@@ -4925,9 +4942,12 @@ def list_quiz_paper_analytics_rows(
     end_at=None,
     limit: int | None = None,
     offset: int = 0,
+    job_description_id: int | None = None,
 ) -> list[dict[str, Any]]:
-    sql = """
+    job_match = _QUIZ_PAPER_JOB_MATCH if job_description_id is not None else "TRUE"
+    sql = f"""
  SELECT
+    {job_match} AS matches_job,
     ep.id AS attempt_id,
     ep.candidate_id,
     c.name,
@@ -4958,6 +4978,8 @@ def list_quiz_paper_analytics_rows(
         end_at=end_at,
     )
     sql += where_sql
+    if job_description_id is not None:
+        params.insert(0, job_description_id)
     sql += """
  ORDER BY
    COALESCE(

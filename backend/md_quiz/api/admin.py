@@ -558,6 +558,7 @@ def _build_review_answer_item(
         "manual_override": override_info,
         "stem_md": stem_md,
         "stem_html": stem_html,
+        "has_media": any(item.get("media") for item in (raw_question, spec_question or {}, public_question or {})),
         "answer": answer,
         "has_answer": has_answer,
         "options": options,
@@ -1882,6 +1883,7 @@ def _serialize_quiz_analytics_detail(
     version_id: int | None = None,
     start_date: str = "",
     end_date: str = "",
+    job_description_id: int | None = None,
 ) -> dict[str, Any]:
     quiz_key = str(exam.get("quiz_key") or "").strip()
     current_version_id = int(exam.get("current_version_id") or 0)
@@ -1917,6 +1919,7 @@ def _serialize_quiz_analytics_detail(
         version_scope=scope_key,
         start_at=start_at,
         end_at=end_at,
+        job_description_id=job_description_id,
     )
     items = [
         _serialize_quiz_analytics_item(
@@ -1969,7 +1972,7 @@ def _serialize_quiz_analytics_detail(
         "summary": summary,
         "distribution_groups": _build_quiz_analytics_distribution_groups(items),
         "trait_distribution": _build_quiz_analytics_trait_distribution(rows),
-        "items": items,
+        "items": [item for item, row in zip(items, rows) if row.get("matches_job")] if job_description_id else items,
     }
 
 from .admin_account_routes import router as admin_account_router

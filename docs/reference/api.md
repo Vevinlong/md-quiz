@@ -239,9 +239,18 @@
 - `start_to`
 - `end_from`
 - `end_to`
+- `job_description_id`：按候选人关联岗位筛选，包括分页总数
 - `page`
 
 列表项会返回邀约访问地址 `url` 与二维码地址 `qr_url`。
+
+### 答题详情导出（管理员）
+
+- `GET /api/admin/attempts/{token}/export`：判卷结束后下载单份 Markdown，已标记也可导出。
+- `GET /api/admin/assignments/export`：指定 `job_description_id`，复用列表筛选（不使用 `page` 或 `handled`）。
+- `GET /api/admin/quiz-analytics/{quiz_key}/export`：指定 `job_description_id`，复用分析详情的日期和版本参数，也接受 `score_filter_score_max`、`score_filter_start`、`score_filter_end` 和 `trait_filter_combination`。分析详情接口也接受岗位参数，岗位仅过滤答题清单。
+
+批量请求返回 ZIP，只包含判卷结束且复核未标记的答卷，每份一个 Markdown。没有匹配项返回 `404`，超过 100 份或 20 MiB 返回 `413`，不会返回部分结果。导出使用已有智能评价和人工复核结果，不包含岗位说明、简历、联系方式或邀约链接。
 
 ### `POST /api/admin/assignments`
 

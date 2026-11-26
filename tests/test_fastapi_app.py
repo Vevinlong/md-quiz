@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from typing import Any
 from urllib.parse import quote
+from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
 
 from backend.md_quiz.config import ADMIN_PASSWORD, ADMIN_USERNAME
 from backend.md_quiz.api import admin as admin_api
+from backend.md_quiz.api import attempt_export
 from backend.md_quiz.api import public as public_api
 from backend.md_quiz.app import create_app
 from backend.md_quiz.services import candidate_resume_admin_service, runtime_jobs, system_status_helpers
@@ -16,6 +19,7 @@ from backend.md_quiz.services.job_service import JobService
 from backend.md_quiz.services.system_log import log_event
 from backend.md_quiz.storage import JobStore
 from backend.md_quiz.storage.db import (
+    add_candidate_job_descriptions,
     conn_scope,
     create_assignment_record,
     create_candidate,
@@ -2309,6 +2313,7 @@ def test_grading_override_syncs_quiz_paper_score_for_assignment_cards(monkeypatc
             "total_score": 9,
             "score_max": 15,
             "result_mode": "scored",
+            "final_analysis": "已有综合分析，原得分 9/15",
             "grading": {"total": 9, "total_max": 15, "manual_overrides": {}},
             "questions": [
                 {
@@ -2352,6 +2357,68 @@ def test_grading_override_syncs_quiz_paper_score_for_assignment_cards(monkeypatc
     assert item["score"] == 15
     assert item["score_max"] == 15
     assert item["score_display"] == "15 / 15"
+
+    export = client.get(f"/api/admin/attempts/{token}/export")
+    assert export.status_code == 200
+    assert export.headers["cache-control"] == "no-store"
+    for text in ("智能评价", "已有综合分析，原得分 15/15", "15 / 15", "原答案", "人工调整", "未记录作答过程"):
+        assert text in export.text
+    for text in (token, "13900000028", "人工改分同步候选人"):
+        assert text not in export.text
+
+
+def test_admin_attempt_batch_export_uses_job_and_review_scope(monkeypatch, tmp_path):
+    client = _build_client(monkeypatch, tmp_path)
+    key = "export-scope"
+    version = _seed_exam_with_metadata(key)
+    job_id = create_job_description(title="测试岗位 A", status="active")["id"]
+    other_job = create_job_description(title="测试岗位 B", status="active")["id"]
+    candidate = create_candidate("测试候选人 A", "13900000101")
+    outsider = create_candidate("测试候选人 B", "13900000102")
+    add_candidate_job_descriptions(candidate, [job_id, other_job])
+    add_candidate_job_descriptions(outsider, [other_job])
+    now = datetime.now(timezone.utc)
+    expected = set()
+    for i in range(24):
+        token = f"export-test-{i}"
+        attempt_id = create_quiz_paper(
+            candidate_id=candidate if i < 23 else outsider, phone="", quiz_key=key,
+            quiz_version_id=version, token=token, status="finished" if i != 22 else "grading",
+        )
+        update_quiz_paper_result(token, status="finished" if i != 22 else "grading", score=5,
+                                 entered_at=now, finished_at=now)
+        if i < 21:
+            expected.add(f"attempt-{attempt_id}.md")
+    params = {"job_description_id": job_id, "page": 2}
+    assert client.get("/api/admin/assignments/export", params=params).status_code == 401
+    _admin_login(client)
+    assert client.get("/api/admin/assignments/export").status_code == 400
+    assert client.get("/api/admin/attempts/export-test-22/export").status_code == 409
+    assert client.post("/api/admin/assignments/export-test-21/review-status", json={"status": "pending"}).status_code == 200
+    assert client.get("/api/admin/attempts/export-test-21/export").status_code == 200
+    set_quiz_paper_handling("export-test-0", handled=True, handled_by="admin")
+    listing = client.get("/api/admin/assignments", params=params).json()
+    assert (listing["total"], listing["page"], len(listing["items"])) == (23, 2, 3)
+
+    analytics = f"/api/admin/quiz-analytics/{key}"
+    payload = client.get(analytics, params=params).json()
+    assert len(payload["items"]) == 23
+    assert payload["summary"]["total_attempt_count"] == 24
+    assert client.get(f"{analytics}/export", params={**params, "trait_filter_combination": "missing"}).status_code == 404
+    assert client.get(f"{analytics}/export", params={**params, "score_filter_score_max": 100,
+                      "score_filter_start": 6, "score_filter_end": 9}).status_code == 404
+    for url in ("/api/admin/assignments/export", f"{analytics}/export"):
+        result = client.get(url, params=params)
+        assert result.status_code == 200, result.text if not result.ok else ""
+        with ZipFile(BytesIO(result.content)) as archive:
+            assert set(archive.namelist()) == expected
+            assert "未生成综合分析" in archive.read(sorted(expected)[0]).decode()
+
+    monkeypatch.setattr(attempt_export, "MAX_COUNT", 20)
+    assert client.get("/api/admin/assignments/export", params=params).status_code == 413
+    monkeypatch.setattr(attempt_export, "MAX_COUNT", 100)
+    monkeypatch.setattr(attempt_export, "MAX_BYTES", 1)
+    assert client.get("/api/admin/assignments/export", params=params).status_code == 413
 
 
 def test_admin_quiz_analytics_detail_supports_window_scope_distribution_and_traits(monkeypatch, tmp_path):

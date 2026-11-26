@@ -4,10 +4,11 @@ from datetime import datetime, timezone
 from io import BytesIO
 from typing import Any
 
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from pydantic import BaseModel, Field
 
 from . import admin as shared
+from . import attempt_export
 
 
 class GradingOverridePayload(BaseModel):
@@ -40,9 +41,7 @@ def _normalize_assignment_quiz_keys(payload: shared.AssignmentCreatePayload, can
     return out
 
 
-@router.get("/assignments")
-def get_assignments(
-    request: Request,
+def _assignment_filters(
     q: str = "",
     assignment_status: str = Query("", alias="status"),
     handled: str = "",
@@ -52,10 +51,8 @@ def get_assignments(
     start_to: str = "",
     end_from: str = "",
     end_to: str = "",
-    page: int = 1,
+    job_description_id: int | None = Query(None, gt=0),
 ):
-    shared._require_admin(request)
-    per_page = 20
     # 日期筛选语义：按答题完成时间（finished_at）。管理后台用 start_from/end_to
     # 表示答题时间范围；邀约窗口期（invite_*）不再用于本列表的日期过滤。
     # 默认额外保留未开始且未过期的主动邀约，避免新邀约被完成时间过滤隐藏。
@@ -75,7 +72,7 @@ def get_assignments(
         and handled_filter in {"", None}
         and bool(answer_from or answer_to)
     )
-    total = shared.deps.count_quiz_papers(
+    return dict(
         query=q or None,
         quiz_key=quiz_key_filter,
         status_filter=status_filter or None,
@@ -83,28 +80,29 @@ def get_assignments(
         review_status_filter=review_status_filter,
         answer_from=answer_from,
         answer_to=answer_to,
-        include_unstarted_direct=include_unstarted_direct,
+        job_description_id=job_description_id,
+    ), include_unstarted_direct, dict(
+        q=str(q or "").strip(), status=status_filter, handled=handled_filter,
+        review_status=review_status_filter or "", quiz_key=quiz_key_filter or "",
+        start_from=start_from, start_to=start_to, end_from=end_from, end_to=end_to,
+        job_description_id=job_description_id,
     )
+
+
+@router.get("/assignments")
+def get_assignments(request: Request, page: int = 1, selection=Depends(_assignment_filters)):
+    shared._require_admin(request)
+    per_page = 20
+    filters, include_unstarted_direct, display_filters = selection
+    total = shared.deps.count_quiz_papers(**filters, include_unstarted_direct=include_unstarted_direct)
     unhandled_finished_count = shared.deps.count_unhandled_finished_quiz_papers(
-        query=q or None,
-        quiz_key=quiz_key_filter,
-        status_filter=status_filter or None,
-        handled_filter=handled_filter or None,
-        review_status_filter=review_status_filter,
-        answer_from=answer_from,
-        answer_to=answer_to,
+        **filters,
     )
     total_pages = max(1, (total + per_page - 1) // per_page)
     current_page = max(1, min(int(page or 1), total_pages))
     offset = (current_page - 1) * per_page
     rows = shared.deps.list_quiz_papers(
-        query=q or None,
-        quiz_key=quiz_key_filter,
-        status_filter=status_filter or None,
-        handled_filter=handled_filter or None,
-        review_status_filter=review_status_filter,
-        answer_from=answer_from,
-        answer_to=answer_to,
+        **filters,
         include_unstarted_direct=include_unstarted_direct,
         limit=per_page,
         offset=offset,
@@ -118,18 +116,28 @@ def get_assignments(
         "per_page": per_page,
         "total": total,
         "total_pages": total_pages,
-        "filters": {
-            "q": str(q or "").strip(),
-            "status": status_filter,
-            "handled": handled_filter,
-            "review_status": review_status_filter or "",
-            "quiz_key": str(quiz_key_filter or ""),
-            "start_from": start_from,
-            "start_to": start_to,
-            "end_from": end_from,
-            "end_to": end_to,
-        },
+        "filters": display_filters,
     }
+
+
+@router.get("/assignments/export")
+def export_assignments(request: Request, selection=Depends(_assignment_filters)):
+    shared._require_admin(request)
+    filters, _, _ = selection
+    attempt_export.require_job(filters["job_description_id"])
+    # Batch eligibility is independent of the separate handling workflow.
+    filters.pop("handled_filter")
+    if filters["status_filter"] not in (None, "finished") or filters["review_status_filter"] not in (None, "unmarked"):
+        return attempt_export.batch(request, [], scope="assignments", job_id=filters["job_description_id"])
+    filters.update(status_filter="finished", review_status_filter="unmarked")
+    rows = shared.deps.list_quiz_papers(**filters, limit=attempt_export.MAX_COUNT + 1)
+    return attempt_export.batch(request, rows, scope="assignments", job_id=filters["job_description_id"])
+
+
+@router.get("/attempts/{token}/export")
+def export_attempt(token: str, request: Request):
+    shared._require_admin(request)
+    return attempt_export.single(request, token)
 
 
 @router.post("/assignments", status_code=status.HTTP_201_CREATED)

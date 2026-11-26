@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from . import admin as shared
+from . import attempt_export
 
 router = APIRouter()
 
@@ -43,26 +44,62 @@ def get_quiz_analytics_list(
     }
 
 
-@router.get("/quiz-analytics/{quiz_key}")
-def get_quiz_analytics_detail(
-    quiz_key: str,
-    request: Request,
+def _analytics_filters(
     window: str = "month",
     version_scope: str = "all",
     version_id: int = 0,
     start_date: str = "",
     end_date: str = "",
+    job_description_id: int | None = Query(None, gt=0),
 ):
-    shared._require_admin(request)
+    return dict(window=window, version_scope=version_scope, version_id=version_id or None,
+                start_date=start_date, end_date=end_date, job_description_id=job_description_id)
+
+
+def _load_detail(quiz_key, request, filters):
     exam = shared.deps.get_quiz_definition(str(quiz_key or "").strip())
     if not exam:
         raise shared.HTTPException(status_code=404, detail="测验不存在")
-    return shared._serialize_quiz_analytics_detail(
-        exam,
-        request=request,
-        window=window,
-        version_scope=version_scope,
-        version_id=(int(version_id or 0) or None),
-        start_date=start_date,
-        end_date=end_date,
-    )
+    return shared._serialize_quiz_analytics_detail(exam, request=request, **filters)
+
+
+@router.get("/quiz-analytics/{quiz_key}")
+def get_quiz_analytics_detail(quiz_key: str, request: Request, filters=Depends(_analytics_filters)):
+    shared._require_admin(request)
+    return _load_detail(quiz_key, request, filters)
+
+
+@router.get("/quiz-analytics/{quiz_key}/export")
+def export_quiz_analytics(
+    quiz_key: str,
+    request: Request,
+    filters=Depends(_analytics_filters),
+    score_filter_score_max: int | None = Query(None, gt=0),
+    score_filter_start: int | None = Query(None, ge=0),
+    score_filter_end: int | None = Query(None, ge=0),
+    trait_filter_combination: str = "",
+):
+    shared._require_admin(request)
+    job_id = filters["job_description_id"]
+    attempt_export.require_job(job_id)
+    score_params = (score_filter_score_max, score_filter_start, score_filter_end)
+    if any(value is not None for value in score_params):
+        if None in score_params or score_filter_start > score_filter_end:
+            raise HTTPException(400, "分数筛选范围无效")
+    detail = _load_detail(quiz_key, request, filters)
+    trait = trait_filter_combination.strip()
+    rows = []
+    for item in detail["items"]:
+        if item["status"] != "finished" or item["review_status"]:
+            continue
+        if score_filter_score_max is not None and (
+            item["score_max"] != score_filter_score_max or item["score"] is None
+            or not score_filter_start <= item["score"] <= score_filter_end
+        ):
+            continue
+        if trait and item["trait_combination"].strip() != trait:
+            continue
+        rows.append(item)
+        if len(rows) > attempt_export.MAX_COUNT:
+            break
+    return attempt_export.batch(request, rows, scope="quiz-analytics", job_id=job_id, quiz_key=quiz_key)
