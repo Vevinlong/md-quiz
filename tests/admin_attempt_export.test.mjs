@@ -15,15 +15,16 @@ function captureDownload() {
 test("assignment export uses the active filters without pagination or handling state", () => {
   const ctx = {
     ...createAdminAssignmentsModule(), ...captureDownload(),
-    filters: { assignments: { q: "test", handled: "handled", start_from: "2026-11-20", end_to: "2026-11-26" } },
+    filters: { assignments: { q: "test", status: "finished", handled: "handled", quiz_key: "demo", start_from: "2026-11-20", end_to: "2026-11-26" } },
     reloadAssignmentsFromFirstPage() { return this.assignmentFilterQuery(); },
   };
   assert.equal(ctx.downloadAssignmentBatch(), "请先选择岗位");
   ctx.filters.assignments.job_description_id = "3";
   const url = ctx.downloadAssignmentBatch();
   assert.equal(url.pathname, "/api/admin/assignments/export");
+  assert.equal(ctx.assignmentFilterQuery().get("handled"), "handled");
   assert.deepEqual(Object.fromEntries(url.searchParams), {
-    q: "test", job_description_id: "3", start_from: "2026-11-20", end_to: "2026-11-26",
+    q: "test", status: "finished", quiz_key: "demo", job_description_id: "3", start_from: "2026-11-20", end_to: "2026-11-26",
   });
   assert.equal(ctx.resetAssignmentFilters().toString(), "");
 });

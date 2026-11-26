@@ -94,9 +94,6 @@ def test_admin_assignments_module_uses_page_query_param() -> None:
     source = (ROOT / "static" / "admin" / "modules" / "pages" / "assignments.js").read_text(encoding="utf-8")
 
     assert 'query.set("page"' in source
-    assert 'query.set("status"' in source
-    assert 'query.set("handled"' in source
-    assert 'query.set("quiz_key"' in source
     assert "scheduleAssignmentsReloadFromFirstPage" in source
     assert "default_quiz_key" in source
     assert "default_quiz_keys" in source
