@@ -83,14 +83,6 @@
                         <button @click="setAssignmentHandledFilter('handled')" type="button" :class="assignmentFilterSegmentClass(filters.assignments.handled === 'handled')">已处理</button>
                       </div>
                       <button @click="resetAssignmentFilters" type="button" aria-label="重置筛选" title="重置筛选" class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-lg font-semibold leading-none text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700">↺</button>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <select x-model="filters.assignments.job_description_id" @change="reloadAssignmentsFromFirstPage" aria-label="岗位" class="h-9 min-w-0 max-w-full rounded-lg border border-blue-100 bg-white px-2 text-xs outline-none focus:border-blue-300">
-                        <option value="">所有岗位</option>
-                        <template x-for="job in candidateJobDescriptionOptions" :key="job.id">
-                          <option :value="String(job.id)" x-text="jobDescriptionOptionLabel(job)"></option>
-                        </template>
-                      </select>
                       <button type="button" @click="downloadAssignmentBatch()" :disabled="attemptExportBusy" title="导出判卷结束且未标记的答卷" class="h-9 shrink-0 rounded-lg border border-blue-100 bg-white px-3 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-60">批量导出 ZIP</button>
                     </div>
                   </div>

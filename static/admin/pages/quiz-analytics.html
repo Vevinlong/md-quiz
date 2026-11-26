@@ -319,12 +319,6 @@
             <div>
               <h3 class="text-lg font-semibold tracking-[-0.03em] text-slate-900">答题清单</h3>
               <div class="mt-2 flex flex-wrap items-center gap-2">
-                <select :value="quizAnalyticsJobDescriptionId" @change="setQuizAnalyticsJobDescription($event.target.value)" aria-label="岗位" class="h-9 min-w-0 max-w-full rounded-lg border border-blue-100 bg-white px-2 text-xs outline-none focus:border-blue-300">
-                  <option value="">所有岗位</option>
-                  <template x-for="job in candidateJobDescriptionOptions" :key="job.id">
-                    <option :value="String(job.id)" x-text="jobDescriptionOptionLabel(job)"></option>
-                  </template>
-                </select>
                 <button type="button" @click="downloadQuizAnalyticsBatch()" :disabled="attemptExportBusy" title="导出判卷结束且未标记的答卷" class="h-9 shrink-0 rounded-lg border border-blue-100 bg-white px-3 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-60">批量导出 ZIP</button>
               </div>
               <p class="mt-1 text-sm text-slate-600">展示该测验在当前时间窗口内的进行中与已完成记录。</p>

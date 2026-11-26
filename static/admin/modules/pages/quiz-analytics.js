@@ -573,20 +573,13 @@ export function createAdminQuizAnalyticsModule() {
       if (versionScope === "current" && versionId) {
         query.set("version_id", versionId);
       }
-      if (this.quizAnalyticsJobDescriptionId) query.set("job_description_id", this.quizAnalyticsJobDescriptionId);
       return query;
-    },
-
-    async setQuizAnalyticsJobDescription(value) {
-      this.quizAnalyticsJobDescriptionId = String(value || "");
-      await this.loadQuizAnalyticsDetail(this.currentQuizAnalyticsKey(), { syncRoute: false });
     },
 
     downloadQuizAnalyticsBatch() {
       const query = this.quizAnalyticsFilterQuery();
-      if (!query.has("job_description_id")) return this.showNotice("请先选择岗位");
       const key = this.currentQuizAnalyticsKey();
-      if (!key) return;
+      if (!key) return this.showNotice("请先选择测验");
       const score = this.currentQuizAnalyticsScoreFilter();
       if (score) {
         query.set("score_filter_score_max", score.scoreMax);

@@ -1094,7 +1094,6 @@ export function createAdminAssignmentsModule() {
         handled: "",
         review_status: "",
         quiz_key: "",
-        job_description_id: "",
         start_from: "",
         end_to: "",
       });
@@ -1220,7 +1219,7 @@ export function createAdminAssignmentsModule() {
 
     assignmentFilterQuery() {
       const query = new URLSearchParams();
-      for (const key of ["q", "status", "handled", "review_status", "quiz_key", "job_description_id", "start_from", "end_to"]) {
+      for (const key of ["q", "status", "handled", "review_status", "quiz_key", "start_from", "end_to"]) {
         const value = this.filters.assignments[key];
         if (value) query.set(key, value);
       }
@@ -1229,7 +1228,7 @@ export function createAdminAssignmentsModule() {
 
     downloadAssignmentBatch() {
       const query = this.assignmentFilterQuery();
-      if (!query.has("job_description_id")) return this.showNotice("请先选择岗位");
+      if (!query.get("quiz_key")?.trim()) return this.showNotice("请先选择测验");
       query.delete("handled");
       return this.downloadAttemptAttachment(`/api/admin/assignments/export?${query}`);
     },

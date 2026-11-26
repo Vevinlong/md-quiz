@@ -50,10 +50,9 @@ def _analytics_filters(
     version_id: int = 0,
     start_date: str = "",
     end_date: str = "",
-    job_description_id: int | None = Query(None, gt=0),
 ):
     return dict(window=window, version_scope=version_scope, version_id=version_id or None,
-                start_date=start_date, end_date=end_date, job_description_id=job_description_id)
+                start_date=start_date, end_date=end_date)
 
 
 def _load_detail(quiz_key, request, filters):
@@ -80,8 +79,6 @@ def export_quiz_analytics(
     trait_filter_combination: str = "",
 ):
     shared._require_admin(request)
-    job_id = filters["job_description_id"]
-    attempt_export.require_job(job_id)
     score_params = (score_filter_score_max, score_filter_start, score_filter_end)
     if any(value is not None for value in score_params):
         if None in score_params or score_filter_start > score_filter_end:
@@ -102,4 +99,4 @@ def export_quiz_analytics(
         rows.append(item)
         if len(rows) > attempt_export.MAX_COUNT:
             break
-    return attempt_export.batch(request, rows, scope="quiz-analytics", job_id=job_id, quiz_key=quiz_key)
+    return attempt_export.batch(request, rows, scope="quiz-analytics", quiz_key=quiz_key)

@@ -15,16 +15,16 @@ function captureDownload() {
 test("assignment export uses the active filters without pagination or handling state", () => {
   const ctx = {
     ...createAdminAssignmentsModule(), ...captureDownload(),
-    filters: { assignments: { q: "test", status: "finished", handled: "handled", quiz_key: "demo", start_from: "2026-11-20", end_to: "2026-11-26" } },
+    filters: { assignments: { q: "test", status: "finished", handled: "handled", start_from: "2026-11-20", end_to: "2026-11-26" } },
     reloadAssignmentsFromFirstPage() { return this.assignmentFilterQuery(); },
   };
-  assert.equal(ctx.downloadAssignmentBatch(), "请先选择岗位");
-  ctx.filters.assignments.job_description_id = "3";
+  assert.equal(ctx.downloadAssignmentBatch(), "请先选择测验");
+  ctx.filters.assignments.quiz_key = "demo";
   const url = ctx.downloadAssignmentBatch();
   assert.equal(url.pathname, "/api/admin/assignments/export");
   assert.equal(ctx.assignmentFilterQuery().get("handled"), "handled");
   assert.deepEqual(Object.fromEntries(url.searchParams), {
-    q: "test", status: "finished", quiz_key: "demo", job_description_id: "3", start_from: "2026-11-20", end_to: "2026-11-26",
+    q: "test", status: "finished", quiz_key: "demo", start_from: "2026-11-20", end_to: "2026-11-26",
   });
   assert.equal(ctx.resetAssignmentFilters().toString(), "");
 });
@@ -38,13 +38,11 @@ test("analytics export preserves date, version, score and trait filters", () => 
       trait_filter_combination: "A / B",
     } },
   };
-  assert.equal(ctx.downloadQuizAnalyticsBatch(), "请先选择岗位");
-  ctx.quizAnalyticsJobDescriptionId = "2";
   const url = ctx.downloadQuizAnalyticsBatch();
   assert.equal(url.pathname, "/api/admin/quiz-analytics/test/export");
   assert.deepEqual(Object.fromEntries(url.searchParams), {
     window: "month", version_scope: "current", version_id: "7", start_date: "2026-11-02", end_date: "2026-11-26",
-    job_description_id: "2", score_filter_score_max: "100", score_filter_start: "70", score_filter_end: "79",
+    score_filter_score_max: "100", score_filter_start: "70", score_filter_end: "79",
     trait_filter_combination: "A / B",
   });
 });

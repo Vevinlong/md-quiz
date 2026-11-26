@@ -138,13 +138,6 @@ def render_markdown(detail, *, title, version):
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
-def require_job(job_id):
-    if not job_id:
-        raise HTTPException(400, "请先选择岗位")
-    if not shared.deps.get_job_description(job_id):
-        raise HTTPException(404, "岗位不存在")
-
-
 def _document(request, token, *, batch_export=False):
     row = shared.deps.get_quiz_paper_by_token(token)
     if not row:
@@ -169,11 +162,11 @@ def _document(request, token, *, batch_export=False):
     return f"attempt-{attempt_id}.md", render_markdown(detail, title=title, version=version), attempt_id
 
 
-def _audit(request, *, scope, count, job_id=None, quiz_key=None, attempt_id=None):
+def _audit(request, *, scope, count, quiz_key=None, attempt_id=None):
     shared.deps.log_event(
         "attempt.export", actor="admin", quiz_key=quiz_key,
         meta={"admin_username": request.session.get("admin_username") or "admin", "scope": scope,
-              "count": count, "job_description_id": job_id, "attempt_id": attempt_id},
+              "count": count, "attempt_id": attempt_id},
     )
 
 
@@ -193,7 +186,7 @@ def single(request: Request, token: str):
     return _attachment(content, filename, "text/markdown; charset=utf-8")
 
 
-def batch(request: Request, rows, *, scope, job_id, quiz_key=None):
+def batch(request: Request, rows, *, scope, quiz_key):
     if not rows:
         raise HTTPException(404, "当前筛选没有判卷结束且未标记的答卷")
     if len(rows) > MAX_COUNT:
@@ -209,5 +202,5 @@ def batch(request: Request, rows, *, scope, job_id, quiz_key=None):
             archive.writestr(filename, content)
     if output.tell() > MAX_BYTES:
         raise HTTPException(413, LIMIT_MESSAGE)
-    _audit(request, scope=scope, count=len(rows), job_id=job_id, quiz_key=quiz_key)
+    _audit(request, scope=scope, count=len(rows), quiz_key=quiz_key)
     return _attachment(output.getvalue(), "attempts.zip", "application/zip")

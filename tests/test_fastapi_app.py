@@ -19,7 +19,6 @@ from backend.md_quiz.services.job_service import JobService
 from backend.md_quiz.services.system_log import log_event
 from backend.md_quiz.storage import JobStore
 from backend.md_quiz.storage.db import (
-    add_candidate_job_descriptions,
     conn_scope,
     create_assignment_record,
     create_candidate,
@@ -2367,29 +2366,27 @@ def test_grading_override_syncs_quiz_paper_score_for_assignment_cards(monkeypatc
         assert text not in export.text
 
 
-def test_admin_attempt_batch_export_uses_job_and_review_scope(monkeypatch, tmp_path):
+def test_admin_attempt_batch_export_uses_quiz_and_review_scope(monkeypatch, tmp_path):
     client = _build_client(monkeypatch, tmp_path)
     key = "export-scope"
     version = _seed_exam_with_metadata(key)
-    job_id = create_job_description(title="测试岗位 A", status="active")["id"]
-    other_job = create_job_description(title="测试岗位 B", status="active")["id"]
+    other_key = "export-other-quiz"
+    other_version = _seed_exam_with_metadata(other_key)
     candidate = create_candidate("测试候选人 A", "13900000101")
-    outsider = create_candidate("测试候选人 B", "13900000102")
-    add_candidate_job_descriptions(candidate, [job_id, other_job])
-    add_candidate_job_descriptions(outsider, [other_job])
     now = datetime.now(timezone.utc)
     expected = set()
     for i in range(24):
         token = f"export-test-{i}"
         attempt_id = create_quiz_paper(
-            candidate_id=candidate if i < 23 else outsider, phone="", quiz_key=key,
-            quiz_version_id=version, token=token, status="finished" if i != 22 else "grading",
+            candidate_id=candidate, phone="", quiz_key=key if i < 23 else other_key,
+            quiz_version_id=version if i < 23 else other_version, token=token,
+            status="finished" if i != 22 else "grading",
         )
         update_quiz_paper_result(token, status="finished" if i != 22 else "grading", score=5,
                                  entered_at=now, finished_at=now)
         if i < 21:
             expected.add(f"attempt-{attempt_id}.md")
-    params = {"job_description_id": job_id, "page": 2}
+    params = {"quiz_key": key, "page": 2}
     assert client.get("/api/admin/assignments/export", params=params).status_code == 401
     _admin_login(client)
     assert client.get("/api/admin/assignments/export").status_code == 400
@@ -2403,7 +2400,7 @@ def test_admin_attempt_batch_export_uses_job_and_review_scope(monkeypatch, tmp_p
     analytics = f"/api/admin/quiz-analytics/{key}"
     payload = client.get(analytics, params=params).json()
     assert len(payload["items"]) == 23
-    assert payload["summary"]["total_attempt_count"] == 24
+    assert payload["summary"]["total_attempt_count"] == 23
     assert client.get(f"{analytics}/export", params={**params, "trait_filter_combination": "missing"}).status_code == 404
     assert client.get(f"{analytics}/export", params={**params, "score_filter_score_max": 100,
                       "score_filter_start": 6, "score_filter_end": 9}).status_code == 404

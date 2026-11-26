@@ -51,7 +51,6 @@ def _assignment_filters(
     start_to: str = "",
     end_from: str = "",
     end_to: str = "",
-    job_description_id: int | None = Query(None, gt=0),
 ):
     # 日期筛选语义：按答题完成时间（finished_at）。管理后台用 start_from/end_to
     # 表示答题时间范围；邀约窗口期（invite_*）不再用于本列表的日期过滤。
@@ -80,12 +79,10 @@ def _assignment_filters(
         review_status_filter=review_status_filter,
         answer_from=answer_from,
         answer_to=answer_to,
-        job_description_id=job_description_id,
     ), include_unstarted_direct, dict(
         q=str(q or "").strip(), status=status_filter, handled=handled_filter,
         review_status=review_status_filter or "", quiz_key=quiz_key_filter or "",
         start_from=start_from, start_to=start_to, end_from=end_from, end_to=end_to,
-        job_description_id=job_description_id,
     )
 
 
@@ -124,14 +121,16 @@ def get_assignments(request: Request, page: int = 1, selection=Depends(_assignme
 def export_assignments(request: Request, selection=Depends(_assignment_filters)):
     shared._require_admin(request)
     filters, _, _ = selection
-    attempt_export.require_job(filters["job_description_id"])
+    quiz_key = filters["quiz_key"]
+    if not quiz_key:
+        raise shared.HTTPException(400, "请先选择测验")
     # Batch eligibility is independent of the separate handling workflow.
     filters.pop("handled_filter")
     if filters["status_filter"] not in (None, "finished") or filters["review_status_filter"] not in (None, "unmarked"):
-        return attempt_export.batch(request, [], scope="assignments", job_id=filters["job_description_id"])
+        return attempt_export.batch(request, [], scope="assignments", quiz_key=quiz_key)
     filters.update(status_filter="finished", review_status_filter="unmarked")
     rows = shared.deps.list_quiz_papers(**filters, limit=attempt_export.MAX_COUNT + 1)
-    return attempt_export.batch(request, rows, scope="assignments", job_id=filters["job_description_id"])
+    return attempt_export.batch(request, rows, scope="assignments", quiz_key=quiz_key)
 
 
 @router.get("/attempts/{token}/export")
