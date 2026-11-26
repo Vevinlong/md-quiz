@@ -56,3 +56,15 @@ test("single download is restricted to finished rows and failed requests release
   await failed.downloadAttemptAttachment("/test");
   assert.equal(failed.attemptExportBusy, false);
 });
+
+test("attachment API prefers the UTF-8 filename and keeps the ASCII ZIP filename", async (t) => {
+  const name = "demo-测试候选人-无电话-79.md";
+  const ctx = createAdminApiModule();
+  t.mock.method(globalThis, "fetch", async (url) => new Response("sample", {
+    headers: { "Content-Disposition": url === "/markdown"
+      ? `attachment; filename="attempt-1.md"; filename*=UTF-8''${encodeURIComponent(name)}`
+      : 'attachment; filename="attempts.zip"' },
+  }));
+  assert.equal((await ctx.api("/markdown", { attachment: true })).filename, name);
+  assert.equal((await ctx.api("/zip", { attachment: true })).filename, "attempts.zip");
+});

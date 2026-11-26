@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
@@ -2360,6 +2360,8 @@ def test_grading_override_syncs_quiz_paper_score_for_assignment_cards(monkeypatc
     export = client.get(f"/api/admin/attempts/{token}/export")
     assert export.status_code == 200
     assert export.headers["cache-control"] == "no-store"
+    encoded_name = export.headers["content-disposition"].split("filename*=UTF-8''", 1)[1]
+    assert unquote(encoded_name) == "grading-override-score-demo-人工改分同步候选人-13900000028-15.md"
     for text in ("智能评价", "已有综合分析，原得分 15/15", "15 / 15", "原答案", "人工调整", "未记录作答过程"):
         assert text in export.text
     for text in (token, "13900000028", "人工改分同步候选人"):
@@ -2372,9 +2374,9 @@ def test_admin_attempt_batch_export_uses_quiz_and_review_scope(monkeypatch, tmp_
     version = _seed_exam_with_metadata(key)
     other_key = "export-other-quiz"
     other_version = _seed_exam_with_metadata(other_key)
-    candidate = create_candidate("测试候选人 A", "13900000101")
+    candidate = create_candidate("测试/候选人 A", "13900000101")
     now = datetime.now(timezone.utc)
-    expected = set()
+    expected_ids = set()
     for i in range(24):
         token = f"export-test-{i}"
         attempt_id = create_quiz_paper(
@@ -2385,7 +2387,7 @@ def test_admin_attempt_batch_export_uses_quiz_and_review_scope(monkeypatch, tmp_
         update_quiz_paper_result(token, status="finished" if i != 22 else "grading", score=5,
                                  entered_at=now, finished_at=now)
         if i < 21:
-            expected.add(f"attempt-{attempt_id}.md")
+            expected_ids.add(attempt_id)
     params = {"quiz_key": key, "page": 2}
     assert client.get("/api/admin/assignments/export", params=params).status_code == 401
     _admin_login(client)
@@ -2408,8 +2410,19 @@ def test_admin_attempt_batch_export_uses_quiz_and_review_scope(monkeypatch, tmp_
         result = client.get(url, params=params)
         assert result.status_code == 200, result.text if not result.ok else ""
         with ZipFile(BytesIO(result.content)) as archive:
-            assert set(archive.namelist()) == expected
-            assert "未生成综合分析" in archive.read(sorted(expected)[0]).decode()
+            stem = f"{key}-测试_候选人 A-13900000101-5"
+            filenames = archive.namelist()
+            assert len(filenames) == len(set(filenames)) == len(expected_ids)
+            assert f"{stem}.md" in filenames
+            exported_ids = set()
+            for filename in filenames:
+                text = archive.read(filename).decode()
+                attempt_id = int(text.splitlines()[0].split("#")[-1])
+                exported_ids.add(attempt_id)
+                assert filename in {f"{stem}.md", f"{stem}-{attempt_id}.md"}
+                assert "未生成综合分析" in text
+                assert "13900000101" not in text
+            assert exported_ids == expected_ids
 
     monkeypatch.setattr(attempt_export, "MAX_COUNT", 20)
     assert client.get("/api/admin/assignments/export", params=params).status_code == 413

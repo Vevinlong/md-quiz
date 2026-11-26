@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from html.parser import HTMLParser
 from io import BytesIO
+from unicodedata import category, normalize
+from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import markdown
@@ -138,6 +140,30 @@ def render_markdown(detail, *, title, version):
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
+def _filename_part(value, fallback, *, limit):
+    text = normalize("NFC", str(value or ""))
+    text = "".join("_" if char in '<>:"/\\|?*' or category(char).startswith("C") else char for char in text)
+    return text.strip(" .").encode("utf-8")[:limit].decode("utf-8", errors="ignore").rstrip(" .") or fallback
+
+
+def _markdown_filename(paper, evaluation):
+    deleted = paper.get("candidate_deleted")
+    name = "已删除候选人" if deleted else paper.get("candidate_name")
+    phone = "" if deleted else str(paper.get("phone") or "").strip()
+    if not deleted and not phone and paper.get("candidate_id"):
+        candidate = shared.deps.get_candidate(paper["candidate_id"]) or {}
+        if not candidate.get("deleted_at"):
+            phone = candidate.get("phone")
+    score = evaluation.get("total_score") if evaluation.get("has_score") else None
+    if score is None and evaluation.get("result_mode") != "traits" and paper.get("result_mode") != "traits":
+        score = paper.get("score")
+    score_label = str(score) if score is not None else "无得分"
+    quiz_key = _filename_part(paper.get("quiz_key"), "未知测验", limit=104)
+    name = _filename_part(name, "未知姓名", limit=64)
+    phone = _filename_part(phone, "无电话", limit=24)
+    return f"{quiz_key}-{name}-{phone}-{score_label}.md"
+
+
 def _document(request, token, *, batch_export=False):
     row = shared.deps.get_quiz_paper_by_token(token)
     if not row:
@@ -159,7 +185,8 @@ def _document(request, token, *, batch_export=False):
     version_no = int((snapshot or {}).get("version_no") or 0)
     version = f"v{version_no}" if version_no else (f"版本编号 {version_id}" if version_id else "未记录")
     attempt_id = int(paper["attempt_id"])
-    return f"attempt-{attempt_id}.md", render_markdown(detail, title=title, version=version), attempt_id
+    filename = _markdown_filename(paper, detail["review"]["evaluation"])
+    return filename, render_markdown(detail, title=title, version=version), attempt_id
 
 
 def _audit(request, *, scope, count, quiz_key=None, attempt_id=None):
@@ -170,9 +197,12 @@ def _audit(request, *, scope, count, quiz_key=None, attempt_id=None):
     )
 
 
-def _attachment(content, filename, media_type):
+def _attachment(content, filename, media_type, *, fallback=None):
+    disposition = f'attachment; filename="{fallback or filename}"'
+    if fallback:
+        disposition += f"; filename*=UTF-8''{quote(filename, safe='')}"
     return Response(content, media_type=media_type, headers={
-        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Content-Disposition": disposition,
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
     })
@@ -183,7 +213,7 @@ def single(request: Request, token: str):
     if len(content) > MAX_BYTES:
         raise HTTPException(413, "答题详情超过 20 MB，无法导出")
     _audit(request, scope="single", count=1, attempt_id=attempt_id)
-    return _attachment(content, filename, "text/markdown; charset=utf-8")
+    return _attachment(content, filename, "text/markdown; charset=utf-8", fallback=f"attempt-{attempt_id}.md")
 
 
 def batch(request: Request, rows, *, scope, quiz_key):
@@ -193,12 +223,21 @@ def batch(request: Request, rows, *, scope, quiz_key):
         raise HTTPException(413, LIMIT_MESSAGE)
     output = BytesIO()
     total = 0
+    names = set()
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         for row in rows:
-            filename, content, _ = _document(request, row["token"], batch_export=True)
+            filename, content, attempt_id = _document(request, row["token"], batch_export=True)
             total += len(content)
             if total > MAX_BYTES:
                 raise HTTPException(413, LIMIT_MESSAGE)
+            stem = filename.removesuffix(".md")
+            if filename.casefold() in names:
+                filename = f"{stem}-{attempt_id}.md"
+                serial = 2
+                while filename.casefold() in names:
+                    filename = f"{stem}-{attempt_id}-{serial}.md"
+                    serial += 1
+            names.add(filename.casefold())
             archive.writestr(filename, content)
     if output.tell() > MAX_BYTES:
         raise HTTPException(413, LIMIT_MESSAGE)

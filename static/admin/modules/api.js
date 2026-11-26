@@ -24,7 +24,9 @@ export function createAdminApiModule() {
           return null;
         }
         if (attachment && response.ok) {
-          const filename = /filename="([\w.-]+)"/.exec(response.headers.get("Content-Disposition") || "")?.[1];
+          const disposition = response.headers.get("Content-Disposition") || "";
+          const encoded = /(?:^|;)\s*filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+          const filename = encoded ? decodeURIComponent(encoded) : /filename="([\w.-]+)"/.exec(disposition)?.[1];
           if (!filename) throw new Error("下载响应无效");
           return { filename, blob: await response.blob() };
         }
