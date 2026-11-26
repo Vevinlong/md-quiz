@@ -1094,6 +1094,7 @@ export function createAdminAssignmentsModule() {
         handled: "",
         review_status: "",
         quiz_key: "",
+        job_description_id: "",
         start_from: "",
         end_to: "",
       });
@@ -1217,20 +1218,31 @@ export function createAdminAssignmentsModule() {
       }, this.syncPollIntervalMs);
     },
 
-    async loadAssignments({ quiet = false, source = "manual", page = null } = {}) {
+    assignmentFilterQuery() {
       const query = new URLSearchParams();
+      for (const key of ["q", "status", "handled", "review_status", "quiz_key", "job_description_id", "start_from", "end_to"]) {
+        const value = this.filters.assignments[key];
+        if (value) query.set(key, value);
+      }
+      return query;
+    },
+
+    downloadAssignmentBatch() {
+      const query = this.assignmentFilterQuery();
+      if (!query.has("job_description_id")) return this.showNotice("请先选择岗位");
+      query.delete("handled");
+      return this.downloadAttemptAttachment(`/api/admin/assignments/export?${query}`);
+    },
+
+    async loadAssignments({ quiet = false, source = "manual", page = null } = {}) {
+      const query = this.assignmentFilterQuery();
       const nextPage = this.normalizeAssignmentsPage(page, this.assignments?.page || 1);
       query.set("page", String(nextPage));
-      if (this.filters.assignments.q) query.set("q", this.filters.assignments.q);
-      if (this.filters.assignments.status) query.set("status", this.filters.assignments.status);
-      if (this.filters.assignments.handled) query.set("handled", this.filters.assignments.handled);
-      if (this.filters.assignments.review_status) query.set("review_status", this.filters.assignments.review_status);
-      if (this.filters.assignments.quiz_key) query.set("quiz_key", this.filters.assignments.quiz_key);
-      if (this.filters.assignments.start_from) query.set("start_from", this.filters.assignments.start_from);
-      if (this.filters.assignments.end_to) query.set("end_to", this.filters.assignments.end_to);
       const previousSnapshot = { ...(this.assignmentStatusSnapshot || {}) };
       const data = await this.api(`/api/admin/assignments?${query.toString()}`, { quiet });
       if (!data) return;
+      query.delete("page");
+      if (query.toString() !== this.assignmentFilterQuery().toString()) return;
       const nextItems = Array.isArray(data?.items) ? data.items : [];
       this.assignments = {
         ...(this.assignments || {}),

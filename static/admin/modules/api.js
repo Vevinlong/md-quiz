@@ -1,7 +1,7 @@
 export function createAdminApiModule() {
   return {
     async api(url, options = {}) {
-      const { quiet = false, ...fetchOptions } = options;
+      const { quiet = false, attachment = false, ...fetchOptions } = options;
       try {
         const response = await fetch(url, {
           credentials: "same-origin",
@@ -23,6 +23,11 @@ export function createAdminApiModule() {
           }
           return null;
         }
+        if (attachment && response.ok) {
+          const filename = /filename="([\w.-]+)"/.exec(response.headers.get("Content-Disposition") || "")?.[1];
+          if (!filename) throw new Error("下载响应无效");
+          return { filename, blob: await response.blob() };
+        }
         const text = await response.text();
         const data = text ? JSON.parse(text) : {};
         if (!response.ok) {
@@ -34,6 +39,35 @@ export function createAdminApiModule() {
         if (!quiet) this.showNotice(error.message || "请求失败");
         throw error;
       }
+    },
+
+    async downloadAttemptAttachment(url) {
+      if (this.attemptExportBusy) return;
+      this.attemptExportBusy = true;
+      try {
+        const file = await this.api(url, { attachment: true });
+        if (!file) return;
+        const objectUrl = URL.createObjectURL(file.blob);
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = file.filename;
+        document.body.appendChild(link);
+        try {
+          link.click();
+        } finally {
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        }
+      } catch {
+        // The API helper already reports request errors.
+      } finally {
+        this.attemptExportBusy = false;
+      }
+    },
+
+    downloadAttemptMarkdown(item) {
+      if (item?.status !== "finished" || !item.token) return;
+      return this.downloadAttemptAttachment(`/api/admin/attempts/${encodeURIComponent(item.token)}/export`);
     },
   };
 }

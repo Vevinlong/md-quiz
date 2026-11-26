@@ -309,7 +309,7 @@ export function createAdminRouterModule() {
           await this.loadQuizzes();
           break;
         case "quiz-analytics":
-          await this.loadQuizAnalyticsPage();
+          await Promise.all([this.loadQuizAnalyticsPage(), this.loadCandidateJobDescriptionOptions()]);
           break;
         case "quiz-detail":
           await this.loadQuizDetail(this.route.params.quizKey);

@@ -304,6 +304,7 @@ export function createAdminQuizAnalyticsModule() {
 
     quizAnalyticsItemMatchesScoreFilter(item, filter = this.currentQuizAnalyticsScoreFilter()) {
       if (!filter) return true;
+      if (item?.score == null || item?.score_max == null) return false;
       const score = Number(item?.score);
       const scoreMax = Number(item?.score_max);
       if (!Number.isFinite(score) || !Number.isFinite(scoreMax)) return false;
@@ -555,12 +556,7 @@ export function createAdminQuizAnalyticsModule() {
       return data;
     },
 
-    async loadQuizAnalyticsDetail(quizKey, { quiet = false, syncRoute = true } = {}) {
-      const currentKey = String(quizKey || "").trim();
-      if (!currentKey) {
-        this.resetQuizAnalyticsDetail();
-        return null;
-      }
+    quizAnalyticsFilterQuery() {
       const window = this.currentQuizAnalyticsWindow();
       const startDate = this.currentQuizAnalyticsStartDate();
       const endDate = this.currentQuizAnalyticsEndDate();
@@ -577,8 +573,42 @@ export function createAdminQuizAnalyticsModule() {
       if (versionScope === "current" && versionId) {
         query.set("version_id", versionId);
       }
+      if (this.quizAnalyticsJobDescriptionId) query.set("job_description_id", this.quizAnalyticsJobDescriptionId);
+      return query;
+    },
+
+    async setQuizAnalyticsJobDescription(value) {
+      this.quizAnalyticsJobDescriptionId = String(value || "");
+      await this.loadQuizAnalyticsDetail(this.currentQuizAnalyticsKey(), { syncRoute: false });
+    },
+
+    downloadQuizAnalyticsBatch() {
+      const query = this.quizAnalyticsFilterQuery();
+      if (!query.has("job_description_id")) return this.showNotice("请先选择岗位");
+      const key = this.currentQuizAnalyticsKey();
+      if (!key) return;
+      const score = this.currentQuizAnalyticsScoreFilter();
+      if (score) {
+        query.set("score_filter_score_max", score.scoreMax);
+        query.set("score_filter_start", score.start);
+        query.set("score_filter_end", score.end);
+      }
+      const trait = this.currentQuizAnalyticsTraitFilterCombination();
+      if (trait) query.set("trait_filter_combination", trait);
+      return this.downloadAttemptAttachment(`/api/admin/quiz-analytics/${encodeURIComponent(key)}/export?${query}`);
+    },
+
+    async loadQuizAnalyticsDetail(quizKey, { quiet = false, syncRoute = true } = {}) {
+      const currentKey = String(quizKey || "").trim();
+      if (!currentKey) {
+        this.resetQuizAnalyticsDetail();
+        return null;
+      }
+      const query = this.quizAnalyticsFilterQuery();
+      const window = query.get("window");
+      const versionScope = query.get("version_scope");
       const data = await this.api(`/api/admin/quiz-analytics/${encodeURIComponent(currentKey)}?${query.toString()}`, { quiet });
-      if (!data) return null;
+      if (!data || query.toString() !== this.quizAnalyticsFilterQuery().toString()) return null;
       this.quizAnalyticsDetail = data;
       if (syncRoute) {
         this.syncQuizAnalyticsRoute({
